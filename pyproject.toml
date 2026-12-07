@@ -5,18 +5,28 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "geotoolkit"
 version = "1.0.0"
-description = "Reproducible Python workflows for mineral exploration and resource geology: drillhole validation, assay QA/QC, geochemistry, structural-grade analysis, estimation checks, mining-software interchange and 3D viewing."
+description = "Reproducible Python workflows for mineral exploration and resource geology: drillhole validation, assay QAQC, geochemistry, structural-grade analysis, estimation checks, mining-software interchange and 3D viewing."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "Tomy Herawan" }]
 maintainers = [{ name = "Tomy Herawan" }]
-keywords = ["geology", "mining", "drillhole", "qaqc", "geochemistry", "resource estimation", "gis"]
+keywords = ["geology", "mining", "mineral exploration", "drillhole", "drillhole database", "data validation",
+            "qaqc", "assay qaqc", "crm", "control chart", "geochemistry", "compositional data", "clr",
+            "structural geology", "resource estimation", "geostatistics", "variogram", "compositing",
+            "top cut", "block model", "desurvey", "gis", "dxf", "3d visualization", "jorc"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "License :: OSI Approved :: MIT License",
   "Intended Audience :: Science/Research",
   "Topic :: Scientific/Engineering :: GIS",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+  "Topic :: Scientific/Engineering :: Visualization",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Development Status :: 5 - Production/Stable",
 ]
 dependencies = [

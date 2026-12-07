@@ -1,4 +1,4 @@
-"""Assay QA/QC: certified reference materials, blanks, duplicates, batch status and charts."""
+"""Assay QAQC: certified reference materials, blanks, duplicates, batch status and charts."""
 
 from .batch import batch_status, qc_insertion_counts
 from .blanks import blank_results, check_blanks

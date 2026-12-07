@@ -1,7 +1,7 @@
 """Shared issue record used by every validation module.
 
 Each check returns a list of :class:`Issue`. Collecting them in one structure keeps reports consistent across
-modules (drillhole validation, QA/QC, estimation checks) and makes them easy to filter, count and export.
+modules (drillhole validation, QAQC, estimation checks) and makes them easy to filter, count and export.
 """
 
 from __future__ import annotations

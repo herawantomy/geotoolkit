@@ -21,7 +21,7 @@ estimation, to a classification recommendation that a Competent / Qualified Pers
 
 1. Define the decision, deposit and domain scope, data population, coordinate system and reporting framework.
 2. Establish lineage first: raw sources, derived tables, exclusions, duplicates and assumptions.
-3. Validate the database (`geotoolkit drillhole-qc`) and assay QA/QC (`geotoolkit qaqc`) before any statistics.
+3. Validate the database (`geotoolkit drillhole-qc`) and assay QAQC (`geotoolkit qaqc`) before any statistics.
 4. Freeze the eligible population and domain rules before tuning estimation parameters.
 5. Record every material parameter: composite length, caps, search, anisotropy, neighbours, density, boundaries.
 6. Validate at estimation support within each domain: global means, swath plots, visual sections, grade-tonnage

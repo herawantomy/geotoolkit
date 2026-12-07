@@ -1,6 +1,6 @@
 # `geotoolkit.qaqc`
 
-Assay QA/QC: certified reference materials, blanks, field duplicates, batch pass/fail and control charts.
+Assay QAQC: certified reference materials, blanks, field duplicates, batch pass/fail and control charts.
 
 Usage, configuration and limits are described in the [qaqc guide](../qaqc.md). The functions and classes
 below are the public API: the names in `geotoolkit.qaqc.__all__` (see [Versioning and stability](../stability.md)).

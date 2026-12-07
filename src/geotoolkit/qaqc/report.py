@@ -1,4 +1,4 @@
-"""Run the full assay QA/QC from tables or a YAML configuration and write tables and charts."""
+"""Run the full assay QAQC from tables or a YAML configuration and write tables and charts."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ DEFAULTS: dict[str, Any] = {
 
 @dataclass
 class QaqcResult:
-    """Issues and result tables of one QA/QC run."""
+    """Issues and result tables of one QAQC run."""
 
     issues: list[Issue]
     crm: pd.DataFrame
@@ -73,7 +73,7 @@ class QaqcResult:
 
         Args:
             folder: output folder, created if needed.
-            charts: also write the QA/QC charts into ``folder/charts``.
+            charts: also write the QAQC charts into ``folder/charts``.
 
         Returns:
             Written path per table name (charts as ``chart_00``, ``chart_01`` ...).
@@ -127,7 +127,7 @@ def run_qaqc(qaqc: pd.DataFrame, standards: pd.DataFrame, assay: pd.DataFrame | 
     s = _merge(DEFAULTS, settings)
     elements = list(elements)
     if not elements:
-        raise DataError("no elements given for the QA/QC")
+        raise DataError("no elements given for the QAQC")
     if not qaqc.empty and not any(e in qaqc.columns for e in elements):
         raise DataError(f"none of the elements {', '.join(elements)} is a column of the qaqc table")
     c, b, d = s["crm"], s["blanks"], s["duplicates"]
@@ -159,7 +159,7 @@ def run_qaqc(qaqc: pd.DataFrame, standards: pd.DataFrame, assay: pd.DataFrame | 
 
 
 def run_from_config(config_path: str | Path) -> QaqcResult:
-    """Load the tables named in a YAML config and run the QA/QC.
+    """Load the tables named in a YAML config and run the QAQC.
 
     Example config (see ``examples/qaqc/config.yaml``)::
 
@@ -202,7 +202,7 @@ def write_charts(result: QaqcResult, folder: str | Path, units: Mapping[str, str
     duplicate type and element as PNG files. Returns the written paths.
 
     Args:
-        result: QA/QC run result.
+        result: QAQC run result.
         folder: output folder, created if needed.
         units: unit per element for the axis labels, e.g. ``{"Au": "g/t"}``.
         dpi: resolution of the PNG files.

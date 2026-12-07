@@ -1,4 +1,4 @@
-"""Load QA/QC tables from CSV and map source column names to the standard names.
+"""Load QAQC tables from CSV and map source column names to the standard names.
 
 Standard columns:
 

@@ -27,7 +27,7 @@ def batch_status(issues: Iterable[Issue], batches: Iterable[str],
     failed batch, or the warnings of a batch with warnings only.
 
     Args:
-        issues: issues of all QA/QC checks (their ``details["batch"]`` assigns them to a batch).
+        issues: issues of all QAQC checks (their ``details["batch"]`` assigns them to a batch).
         batches: every batch to report, including batches without issues.
         qc_counts: optional QC insertion counts per batch (see :func:`qc_insertion_counts`).
 

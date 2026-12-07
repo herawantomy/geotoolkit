@@ -1,5 +1,6 @@
 site_name: geotoolkit
-site_description: Reproducible Python workflows for mineral exploration and resource geology.
+site_description: Open-source Python toolkit for mineral exploration and mining geology - drillhole database validation, assay QAQC (CRM, blank, duplicate, control charts), geochemistry, structural geology, resource estimation checks, variography, mining file interchange and 3D drillhole viewing.
+site_author: Tomy Herawan
 repo_url: https://github.com/herawantomy/geotoolkit
 repo_name: herawantomy/geotoolkit
 edit_uri: ""

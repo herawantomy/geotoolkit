@@ -1,11 +1,13 @@
 # geotoolkit
 
+**Open-source Python toolkit for drillhole database validation, assay QAQC (CRM, blank and duplicate checks with control charts), exploration geochemistry, structural geology, resource-estimation checks, mining-software file interchange and 3D drillhole visualisation.**
+
 Reproducible Python workflows for **mineral exploration and resource geology**, from the drillhole database to
 the 3D model and the written report. Every module runs on a built-in **synthetic dataset** with known,
 deliberately planted problems, so you can see what each check finds before pointing it at your own data.
 
 ```
-drillhole database ──► QA/QC ──► geochemistry & structure ──► estimation checks ──► 3D view ──► report
+drillhole database ──► QAQC ──► geochemistry & structure ──► estimation checks ──► 3D view ──► report
    drillhole_qc        qaqc       geochem, dsga                estimation          viewer3d     manuscript_pdf
                                          mining_io (grids, surfaces, wireframes)      figure_style (all figures)
 ```

@@ -23,7 +23,7 @@ def _cmd_qaqc(args: argparse.Namespace) -> int:
 
 def register_cli(subparsers: argparse._SubParsersAction) -> argparse.ArgumentParser:
     """Add the ``qaqc`` subcommand to a ``geotoolkit`` argument parser and return it."""
-    q = subparsers.add_parser("qaqc", help="assay QA/QC: CRMs, blanks, duplicates and batch status")
+    q = subparsers.add_parser("qaqc", help="assay QAQC: CRMs, blanks, duplicates and batch status")
     q.add_argument("config", type=Path, help="YAML configuration file")
     q.add_argument("--out", type=Path, default=Path("qaqc_report"))
     q.add_argument("--charts", action="store_true", help="also write control charts and scatter plots (PNG)")

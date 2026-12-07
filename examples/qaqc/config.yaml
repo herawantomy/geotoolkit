@@ -1,4 +1,4 @@
-# Assay QA/QC of the synthetic example dataset (examples/data).
+# Assay QAQC of the synthetic example dataset (examples/data).
 # Paths are relative to this file. Map your own column names under `columns` ({standard: yours}).
 tables:
   qaqc: ../data/qaqc.csv          # inserted control samples: batch, qc_type, qc_name, sample_id, parent_id, elements

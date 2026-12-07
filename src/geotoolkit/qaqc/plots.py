@@ -1,4 +1,4 @@
-"""QA/QC charts in the geotoolkit figure style: CRM control chart, blank chart and duplicate scatter.
+"""QAQC charts in the geotoolkit figure style: CRM control chart, blank chart and duplicate scatter.
 
 Every function draws on a given axes (or a new figure) and returns the :class:`~matplotlib.figure.Figure`,
 so charts can be combined into panels or saved with :func:`geotoolkit.figure_style.save_figure`.

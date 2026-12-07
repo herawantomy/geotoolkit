@@ -1,4 +1,4 @@
-"""Each planted QA/QC failure in the synthetic dataset must be found in exactly the batch where it was planted,
+"""Each planted QAQC failure in the synthetic dataset must be found in exactly the batch where it was planted,
 and every other batch must pass."""
 
 from pathlib import Path

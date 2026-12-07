@@ -26,7 +26,7 @@ PALETTE: dict[str, str] = {
     "black": "#000000",
 }
 
-# Semantic colours for QA/QC and status displays.
+# Semantic colours for QAQC and status displays.
 STATUS_COLOURS: dict[str, str] = {
     "pass": PALETTE["green"],
     "warning": PALETTE["orange"],

@@ -1,7 +1,7 @@
 """Deterministic synthetic exploration dataset with known, planted errors.
 
 The dataset imitates a small diamond-drilling programme on a local grid (no real location): collars, downhole
-surveys, assay intervals, lithology logs and inserted QA/QC samples (certified reference materials, blanks and
+surveys, assay intervals, lithology logs and inserted QAQC samples (certified reference materials, blanks and
 field duplicates). A fixed seed makes every run identical, so tests can assert exact findings.
 
 Planted errors (each is a test target for :mod:`geotoolkit.drillhole_qc` or :mod:`geotoolkit.qaqc`):
@@ -120,7 +120,7 @@ def make_dataset(seed: int = SEED) -> SyntheticDataset:
     assay = pd.DataFrame(arows)
     lithology = pd.DataFrame(lrows)
 
-    # --- QA/QC insertions: each batch gets 1 CRM of each type, 1 blank and 1 field duplicate pair
+    # --- QAQC insertions: each batch gets 1 CRM of each type, 1 blank and 1 field duplicate pair
     qrows = []
     for b in sorted(assay.batch.unique()):
         for crm, vals in CRMS.items():

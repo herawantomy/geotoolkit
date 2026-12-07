@@ -1,7 +1,7 @@
-# qaqc - assay QA/QC
+# qaqc - assay QAQC
 
 Checks the control samples inserted with routine assays (certified reference materials, blanks and
-duplicates), decides which laboratory batches pass, and draws the standard QA/QC charts. Status: **stable**.
+duplicates), decides which laboratory batches pass, and draws the standard QAQC charts. Status: **stable**.
 
 ## What it checks
 
@@ -33,7 +33,7 @@ duplicate scatter per duplicate type and element (log axes, 1:1 line and the pre
 
 ```bash
 pip install -e .
-geotoolkit example-data --out examples/data          # synthetic programme with planted QA/QC failures
+geotoolkit example-data --out examples/data          # synthetic programme with planted QAQC failures
 geotoolkit qaqc examples/qaqc/config.yaml --out qaqc_report --charts
 ```
 

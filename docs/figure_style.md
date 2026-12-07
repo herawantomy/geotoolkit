@@ -40,7 +40,7 @@ save_figure(fig, "figures/collar_map.png", formats=("png", "pdf"))
 * Call `apply_style()` once at the top of a script or notebook, or wrap single figures in `style_context()`.
 * Use `axis_label()` for every axis so units are written the same way everywhere; extend units per call
   (`axis_label("Ag", "ppm")`).
-* Use `STATUS_COLOURS` for pass / warning / fail displays so QA/QC and validation charts read the same.
+* Use `STATUS_COLOURS` for pass / warning / fail displays so QAQC and validation charts read the same.
 
 ## Limits
 

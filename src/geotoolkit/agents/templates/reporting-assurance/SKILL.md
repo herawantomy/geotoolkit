@@ -24,7 +24,7 @@ Act as {{AGENT_NAME}}. Integrate evidence from {{ESTIMATION_AGENT}} (geology, da
 
 - Never invent data, plots, signatures, approvals or specialist reviews.
 - Historical reports are style references, not evidence for a new report.
-- QA/QC thresholds come from the project configuration; missing data cannot pass.
+- QAQC thresholds come from the project configuration; missing data cannot pass.
 - Distinguish tested values from assumptions and design values.
 
 ## Handoff

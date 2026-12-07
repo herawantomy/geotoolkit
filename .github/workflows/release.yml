@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v0.2.0 to build, check and publish a GitHub release.
+# Push a tag such as v1.0.0 to build, check and publish a GitHub release.
 on:
   push:
     tags: ["v*.*.*"]

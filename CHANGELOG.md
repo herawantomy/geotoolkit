@@ -3,7 +3,7 @@
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org); see
 [docs/stability.md](docs/stability.md) for the stability and deprecation policy.
 
-## [0.1.0] - 2026-12-07
+## [1.0.0] - 2026-12-07
 
 First public release.
 
@@ -27,4 +27,4 @@ First public release.
 
 ## [Unreleased]
 
-Planned for 0.2.0 - see [docs/stability.md](docs/stability.md).
+Planned for 1.1.0 - see [docs/stability.md](docs/stability.md).

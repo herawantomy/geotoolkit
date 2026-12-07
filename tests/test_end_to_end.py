@@ -196,11 +196,20 @@ def pdf_page_texts(pdf: bytes) -> list[list[str]]:
     Works on uncompressed PDFs written by matplotlib (``pdf.compression = 0``); ligature glyphs such as "fi"
     live in a separate font, so they are not recovered - test strings avoid them.
     """
+    # Read only the content stream each /Type /Page object points to. Embedded vector figures (form XObjects)
+    # also contain BT ... ET text, and older matplotlib versions emit them, so "every stream with text" would
+    # over-count pages.
+    objects = {int(m.group(1)): m.group(2)
+               for m in re.finditer(rb"(\d+) 0 obj(.*?)endobj", pdf, re.S)}
     pages = []
-    for m in re.finditer(rb"stream\r?\n(.*?)endstream", pdf, re.S):
-        stream = m.group(1)
-        if b"BT" in stream:
-            pages.append([_literal_strings(t) for t in re.findall(rb"\bBT\b(.*?)\bET\b", stream, re.S)])
+    for body in objects.values():
+        if not re.search(rb"/Type\s*/Page(?![a-zA-Z])", body):
+            continue
+        ref = re.search(rb"/Contents\s+(\d+) 0 R", body)
+        content = objects.get(int(ref.group(1)), b"") if ref else b""
+        stream = re.search(rb"stream\r?\n(.*?)endstream", content, re.S)
+        data = stream.group(1) if stream else b""
+        pages.append([_literal_strings(t) for t in re.findall(rb"\bBT\b(.*?)\bET\b", data, re.S)])
     return pages
 
 

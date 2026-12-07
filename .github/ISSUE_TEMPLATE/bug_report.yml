@@ -20,6 +20,6 @@ body:
     id: version
     attributes:
       label: geotoolkit version, Python version, OS
-      placeholder: "0.1.0, Python 3.12, Windows 11"
+      placeholder: "1.0.0, Python 3.12, Windows 11"
     validations:
       required: true

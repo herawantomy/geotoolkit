@@ -44,7 +44,7 @@ ds.collar.columns.tolist()   # ['hole_id', 'x', 'y', 'z', 'max_depth', 'azimuth'
 ## Quick starts
 
 Run these from the repository root after `geotoolkit example-data --out examples/data`. Each writes a report
-folder; all of them are listed in `.gitignore`. The outputs below were produced with version 0.1.0 (paths are
+folder; all of them are listed in `.gitignore`. The outputs below were produced with version 1.0.0 (paths are
 shown with `/`; Windows prints `\`).
 
 ### 1. Example data

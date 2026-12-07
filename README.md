@@ -4,7 +4,7 @@
 [![Docs](https://github.com/herawantomy/geotoolkit/actions/workflows/docs.yml/badge.svg)](https://herawantomy.github.io/geotoolkit/)
 [![Security](https://github.com/herawantomy/geotoolkit/actions/workflows/security.yml/badge.svg)](https://github.com/herawantomy/geotoolkit/actions/workflows/security.yml)
 ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25-brightgreen)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.12%20%7C%203.13-blue)
+![Python](https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-blue)
 ![Types](https://img.shields.io/badge/types-mypy-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 

@@ -29,7 +29,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/herawantomy/geotoolkit"
-Documentation = "https://github.com/herawantomy/geotoolkit/tree/main/docs"
+Documentation = "https://herawantomy.github.io/geotoolkit/"
 Issues = "https://github.com/herawantomy/geotoolkit/issues"
 Changelog = "https://github.com/herawantomy/geotoolkit/blob/main/CHANGELOG.md"
 

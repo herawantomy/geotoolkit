@@ -9,7 +9,7 @@ from typing import Any
 
 import pandas as pd
 
-from geotoolkit.common import Issue, issues_to_frame, load_config, resolve, summarise
+from geotoolkit.common import DataError, Issue, issues_to_frame, load_config, resolve, summarise
 from geotoolkit.figure_style import save_figure
 
 from . import blanks, crm, duplicates
@@ -50,15 +50,34 @@ class QaqcResult:
         return summarise(self.issues)
 
     def count(self, severity: str | None = None) -> int:
-        """Number of issues, optionally of one severity."""
+        """Number of issues, optionally of one severity.
+
+        Args:
+            severity: ``"error"``, ``"warning"`` or ``"info"``; ``None`` counts all issues.
+
+        Returns:
+            The issue count.
+        """
         return sum(1 for i in self.issues if severity is None or i.severity == severity)
 
     def failed_batches(self) -> list[str]:
-        """Batches with status ``fail``."""
+        """Batches with status ``fail``.
+
+        Returns:
+            Batch names, in batch order.
+        """
         return self.batches.loc[self.batches["status"] == "fail", "batch"].tolist()
 
     def write(self, folder: str | Path, charts: bool = False) -> dict[str, Path]:
-        """Write issues, summary, batch status and result tables as CSV (and charts as PNG) into ``folder``."""
+        """Write issues, summary, batch status and result tables as CSV (and charts as PNG) into ``folder``.
+
+        Args:
+            folder: output folder, created if needed.
+            charts: also write the QA/QC charts into ``folder/charts``.
+
+        Returns:
+            Written path per table name (charts as ``chart_00``, ``chart_01`` ...).
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         tables = {"issues": self.table, "summary": self.summary, "batch_status": self.batches,
@@ -89,9 +108,28 @@ def run_qaqc(qaqc: pd.DataFrame, standards: pd.DataFrame, assay: pd.DataFrame | 
 
     ``settings`` overrides :data:`DEFAULTS` (keys ``qc_types``, ``crm``, ``blanks``, ``duplicates``). Without an
     ``assay`` table duplicates cannot be paired with their originals and are skipped.
+
+    Args:
+        qaqc: inserted control samples (standard ``qaqc`` columns plus one column per element).
+        standards: certified values per CRM and element.
+        assay: routine samples, the originals of duplicates; optional.
+        elements: element columns to check.
+        detection_limits: detection limit per element, in the units of the data.
+        settings: overrides of :data:`DEFAULTS`, merged one level deep.
+
+    Returns:
+        Issues and result tables of the run.
+
+    Raises:
+        DataError: no element is given, none of the elements is a column of ``qaqc``, a required column is
+            missing, results are text, or the standards table is invalid (see :func:`crm_results`).
     """
     s = _merge(DEFAULTS, settings)
     elements = list(elements)
+    if not elements:
+        raise DataError("no elements given for the QA/QC")
+    if not qaqc.empty and not any(e in qaqc.columns for e in elements):
+        raise DataError(f"none of the elements {', '.join(elements)} is a column of the qaqc table")
     c, b, d = s["crm"], s["blanks"], s["duplicates"]
     issues: list[Issue] = []
 
@@ -111,6 +149,7 @@ def run_qaqc(qaqc: pd.DataFrame, standards: pd.DataFrame, assay: pd.DataFrame | 
                                        d["metric"], d["min_mean_dl_multiple"])
     precision = duplicates.precision_summary(assessed, {k: v.get("min_pass_rate") for k, v in types.items()})
     if assay is not None:
+        issues += duplicates.check_assay_sample_ids(assay)
         issues += duplicates.check_duplicates(assessed, precision, d["metric"], d["pair_severity"])
 
     all_batches = set(qaqc["batch"].dropna()) | (set(assay["batch"].dropna()) if assay is not None
@@ -135,6 +174,16 @@ def run_from_config(config_path: str | Path) -> QaqcResult:
         duplicates:
           metric: hard
           types: {FDUP: {limit_pct: 20, min_pass_rate: 90}}
+
+    Args:
+        config_path: YAML configuration file; table paths are relative to it.
+
+    Returns:
+        Issues and result tables of the run.
+
+    Raises:
+        ConfigError: the configuration file is missing, invalid or lacks a required key.
+        DataError: a table is invalid (see :func:`run_qaqc`).
     """
     cfg = load_config(config_path, required=("tables", "elements", "detection_limits"))
     cols = cfg.get("columns", {}) or {}
@@ -142,7 +191,7 @@ def run_from_config(config_path: str | Path) -> QaqcResult:
     qaqc = load_table(resolve(cfg, tables["qaqc"]), "qaqc", cols.get("qaqc"))
     standards = load_table(resolve(cfg, tables["standards"]), "standards", cols.get("standards"))
     assay = load_table(resolve(cfg, tables["assay"]), "assay", cols.get("assay")) if "assay" in tables else None
-    settings = {k: cfg[k] for k in ("qc_types", "crm", "blanks", "duplicates") if k in cfg}
+    settings: dict[str, Any] = {k: cfg[k] for k in ("qc_types", "crm", "blanks", "duplicates") if k in cfg}
     return run_qaqc(qaqc, standards, assay, elements=cfg["elements"], detection_limits=cfg["detection_limits"],
                     settings=settings)
 
@@ -150,12 +199,22 @@ def run_from_config(config_path: str | Path) -> QaqcResult:
 def write_charts(result: QaqcResult, folder: str | Path, units: Mapping[str, str] | None = None,
                  dpi: int = 200) -> list[Path]:
     """Write a control chart per CRM and element, a blank chart per element and a duplicate scatter per
-    duplicate type and element as PNG files. Returns the written paths."""
+    duplicate type and element as PNG files. Returns the written paths.
+
+    Args:
+        result: QA/QC run result.
+        folder: output folder, created if needed.
+        units: unit per element for the axis labels, e.g. ``{"Au": "g/t"}``.
+        dpi: resolution of the PNG files.
+
+    Returns:
+        The written paths.
+    """
     folder = Path(folder)
     units = units or {}
     s = result.settings or _merge(DEFAULTS, None)
     written: list[Path] = []
-    scored = result.crm[result.crm["status"] != "no_standard"]
+    scored = result.crm[~result.crm["status"].isin(crm.UNSCORED)]
     for (name, el), _ in scored.groupby(["qc_name", "element"]):
         fig = plot_crm_control(result.crm, name, el, units.get(el))
         written += save_figure(fig, folder / f"crm_{_safe(name)}_{el}.png", dpi=dpi)

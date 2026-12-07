@@ -1,8 +1,15 @@
 # geotoolkit
 
 [![CI](https://github.com/herawantomy/geotoolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/herawantomy/geotoolkit/actions/workflows/ci.yml)
+[![Docs](https://github.com/herawantomy/geotoolkit/actions/workflows/docs.yml/badge.svg)](https://herawantomy.github.io/geotoolkit/)
+[![Security](https://github.com/herawantomy/geotoolkit/actions/workflows/security.yml/badge.svg)](https://github.com/herawantomy/geotoolkit/actions/workflows/security.yml)
+![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.12%20%7C%203.13-blue)
+![Types](https://img.shields.io/badge/types-mypy-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
+
+**Documentation:** <https://herawantomy.github.io/geotoolkit/> · [Getting started](docs/getting-started.md) ·
+[Conventions](docs/conventions.md) · [Stability policy](docs/stability.md)
 
 Reproducible Python workflows for **mineral exploration and resource geology**, from the drillhole database to
 the 3D model and the written report. Every module runs on a built-in **synthetic dataset** with known,
@@ -50,6 +57,21 @@ every path, column name and threshold comes from a YAML file, nothing is hard-co
 * **Findings, not silent fixes** - checks report issues with a severity; a geologist decides what to change.
 * **Tested against known answers** - the synthetic data has planted errors and the tests assert each is found.
 * **Honest scope** - each module states its limits; nothing here replaces a Competent / Qualified Person.
+* **Clear failures** - bad input raises `DataError` / `ConfigError` naming the table, column and example values.
+
+## Quality gates
+
+Every push runs: tests on Linux and Windows (Python 3.10-3.13) with a 90 % coverage floor, ruff, mypy, all
+module quick starts, package build and metadata check, a strict documentation build, a full-history secret scan,
+a dependency audit and a repository policy test (no local paths, e-mail addresses or real-looking coordinates).
+Tagged versions are released automatically with SHA-256 checksums.
+
+## Support
+
+Questions and bug reports: [GitHub issues](https://github.com/herawantomy/geotoolkit/issues) (templates
+provided; please use synthetic examples). Security reports: see [`SECURITY.md`](SECURITY.md).
+Maintained by Tomy Herawan on a best-effort basis; see the [stability policy](docs/stability.md) for what is
+stable and what may still change.
 
 ## Data
 

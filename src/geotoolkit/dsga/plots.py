@@ -7,6 +7,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.collections import PathCollection
 from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 
@@ -51,7 +52,18 @@ def _plot_line(ax: Axes, line: Line, marker: str, colour: str, label: str, size:
 def plot_stereonet(shape: ShapeResult, planes: Mapping[str, Plane] | None = None,
                    lines: Mapping[str, Line] | None = None, ax: Axes | None = None,
                    title: str = "High-grade principal axes vs structure") -> Figure:
-    """Lower-hemisphere equal-area plot of the grade axes a, b, c, the grade plane and given structures."""
+    """Lower-hemisphere equal-area plot of the grade axes a, b, c, the grade plane and given structures.
+
+    Args:
+        shape: principal axes of the high-grade cloud.
+        planes: named planes ``{name: (dip_direction, dip)}`` in degrees.
+        lines: named lines ``{name: (trend, plunge)}`` in degrees.
+        ax: axes to draw on; ``None`` creates a new figure.
+        title: plot title (first line).
+
+    Returns:
+        The figure holding the stereonet.
+    """
     if ax is None:
         fig = Figure(figsize=(7.0, 6.2), layout="constrained")
         ax = fig.add_subplot()
@@ -79,7 +91,7 @@ def plot_stereonet(shape: ShapeResult, planes: Mapping[str, Plane] | None = None
 
 
 def _grade_scatter(ax: Axes, u: np.ndarray, v: np.ndarray, grade: np.ndarray, hg: np.ndarray,
-                   norm: Normalize) -> object:
+                   norm: Normalize) -> PathCollection:
     ax.scatter(u[~hg], v[~hg], s=2, c="0.8", edgecolors="none", zorder=1)
     order = np.argsort(grade[hg])
     return ax.scatter(u[hg][order], v[hg][order], s=7, c=grade[hg][order], cmap="plasma", norm=norm,
@@ -93,6 +105,17 @@ def plot_projections(composites: pd.DataFrame, shape: ShapeResult, threshold: fl
     Grey: all composites; coloured: composites at or above ``threshold``. The long section looks
     perpendicular to the grade plane: horizontal = along strike, vertical = up-dip, both in metres from the
     high-grade centroid, so the plunge of the shoot reads directly as the slope of the coloured cloud.
+
+    Args:
+        composites: composites with ``x``, ``y``, ``z`` (m) and the grade column.
+        shape: principal axes of the high-grade cloud.
+        threshold: high-grade threshold (units of the grade column).
+        grade: name of the grade column.
+        unit: grade unit for the colour-bar label (e.g. ``"g/t"``).
+        ax: ``(plan, long_section)`` axes to draw on; ``None`` creates a new figure.
+
+    Returns:
+        The figure holding both panels.
     """
     if ax is None:
         fig = Figure(figsize=(13.0, 5.8), layout="constrained")

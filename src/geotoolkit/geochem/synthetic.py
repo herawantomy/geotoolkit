@@ -45,10 +45,19 @@ class GeochemDataset:
 
     @property
     def elements(self) -> tuple[str, ...]:
+        """Element names, in the order of :attr:`units`."""
         return tuple(self.units)
 
     def write(self, folder: str | Path, name: str = "samples.csv") -> Path:
-        """Write the sample table as CSV into ``folder`` and return its path."""
+        """Write the sample table as CSV into ``folder`` and return its path.
+
+        Args:
+            folder: output folder, created if needed.
+            name: CSV file name.
+
+        Returns:
+            Path of the written CSV.
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / name
@@ -66,7 +75,15 @@ def zone_coordinates(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarr
 
 
 def planted_zone(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Boolean mask: True where a sample lies inside the planted anomalous corridor."""
+    """Boolean mask: True where a sample lies inside the planted anomalous corridor.
+
+    Args:
+        x: sample eastings (m).
+        y: sample northings (m).
+
+    Returns:
+        Boolean array, one value per sample.
+    """
     along, across = zone_coordinates(x, y)
     return (np.abs(along) <= ZONE["half_length"]) & (np.abs(across) <= ZONE["half_width"])
 
@@ -90,7 +107,16 @@ def _code_below_detection(values: np.ndarray, dl: float) -> np.ndarray:
 
 
 def make_geochem_samples(spacing: float = 50.0, seed: int = SEED) -> GeochemDataset:
-    """Build the synthetic survey (identical for the same ``spacing`` and ``seed``)."""
+    """Build the synthetic survey (identical for the same ``spacing`` and ``seed``).
+
+    Args:
+        spacing: sample grid spacing in m.
+        seed: random seed.
+
+    Returns:
+        Samples with ``sample_id``, ``x``, ``y`` (m), ``geology`` and one column per element (Au in ppb, others
+        in ppm; below detection coded ``-DL``), with units and detection limits.
+    """
     rng = np.random.default_rng(seed)
     gx = np.arange(EXTENT["xmin"] + spacing / 2, EXTENT["xmax"], spacing)
     gy = np.arange(EXTENT["ymin"] + spacing / 2, EXTENT["ymax"], spacing)

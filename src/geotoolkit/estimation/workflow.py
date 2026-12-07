@@ -13,11 +13,11 @@ from typing import Any
 import pandas as pd
 import yaml
 
-from geotoolkit.common import Issue, issues_to_frame, load_config, resolve
+from geotoolkit.common import DataError, Issue, issues_to_frame, load_config, require_columns, resolve
 from geotoolkit.drillhole_qc.io import load_table
 
 from . import plots
-from .composite import composite, metal_content
+from .compositing import composite, metal_content
 from .desurvey import desurvey_intervals
 from .idw import BlockGrid, idw_estimate
 from .prepare import PreparedData, assign_domain, prepare_inputs
@@ -59,7 +59,14 @@ class EstimationResult:
     summary: dict[str, Any] = field(default_factory=dict)
 
     def write(self, folder: str | Path) -> dict[str, Path]:
-        """Write tables (CSV), figures (PNG) and ``summary.yaml`` into ``folder``."""
+        """Write tables (CSV), figures (PNG) and ``summary.yaml`` into ``folder``.
+
+        Args:
+            folder: output folder; created if missing.
+
+        Returns:
+            Path of every file written, keyed by product name.
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         tables = {"prepare_issues": issues_to_frame(self.issues), "composites": self.composites,
@@ -87,15 +94,35 @@ class EstimationResult:
 
 
 def run_workflow(prepared: PreparedData, cfg: dict[str, Any]) -> EstimationResult:
-    """Run every step on prepared tables with settings from a configuration mapping."""
+    """Run every step on prepared tables with settings from a configuration mapping.
+
+    A single hole or a handful of composites still runs: the variogram model is ``None`` when it cannot be
+    fitted, and blocks with fewer than ``min_samples`` samples stay unestimated.
+
+    Args:
+        prepared: cleaned tables from :func:`prepare_inputs`.
+        cfg: configuration mapping with ``grade`` and optional ``domain``, ``composite``, ``topcut``,
+            ``variogram``, ``block_model`` and ``validation`` sections.
+
+    Returns:
+        Every intermediate product of the run.
+
+    Raises:
+        DataError: the grade column is missing, or no composite has coordinates (e.g. assay hole IDs do not
+            match the collar table, or every interval was dropped in preparation).
+    """
     grade = cfg["grade"]
     dom_col = (cfg.get("domain") or {}).get("column")
     assay = prepared.assay
+    require_columns(assay, ("hole_id", "from", "to", grade), "assay")
     if dom_col and prepared.domains is not None:
         assay = assign_domain(assay, prepared.domains, dom_col, out_column=dom_col)
     cs = _settings(cfg, "composite")
     comps = composite(assay, [grade], cs["length"], cs["min_length"], dom_col if dom_col else None, cs["residual"])
     comps = desurvey_intervals(comps, prepared.collar, prepared.survey).dropna(subset=["x", "y", "z", grade])
+    if comps.empty:
+        raise DataError(f"no {grade} composites with coordinates; check that assay hole IDs match the collar "
+                        "table and see the prepare issues for dropped rows")
 
     ts = _settings(cfg, "topcut")
     rule = {"max_metal_loss_pct": ts["max_metal_loss_pct"]} if ts.get("max_metal_loss_pct") is not None \
@@ -138,7 +165,18 @@ def run_workflow(prepared: PreparedData, cfg: dict[str, Any]) -> EstimationResul
 
 
 def run_from_config(config_path: str | Path) -> EstimationResult:
-    """Load the tables named in a YAML config, prepare them and run the workflow."""
+    """Load the tables named in a YAML config, prepare them and run the workflow.
+
+    Args:
+        config_path: path of the YAML configuration (``tables`` and ``grade`` required).
+
+    Returns:
+        Every intermediate product of the run.
+
+    Raises:
+        ConfigError: the configuration cannot be read or lacks a required key.
+        DataError: a table is missing a required column, or no composite has coordinates.
+    """
     cfg = load_config(config_path, required=("tables", "grade"))
     cols = cfg.get("columns", {}) or {}
     tables = cfg["tables"]

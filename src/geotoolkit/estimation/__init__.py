@@ -5,7 +5,7 @@ This module prepares and checks the inputs and outputs of a resource estimate; i
 Its outputs support, but do not replace, the judgement of a Competent/Qualified Person.
 """
 
-from .composite import composite, composite_edges, metal_content
+from .compositing import composite, composite_edges, metal_content
 from .desurvey import desurvey_depths, desurvey_intervals, direction_vectors, hole_positions
 from .idw import BlockGrid, idw_estimate
 from .prepare import PreparedData, assign_domain, clean_collar, clean_intervals, clean_survey, prepare_inputs

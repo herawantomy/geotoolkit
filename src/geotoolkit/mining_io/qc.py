@@ -3,17 +3,22 @@
 Every check returns a list of :class:`~geotoolkit.common.Issue` with ``table`` set to ``"grid"``, ``"xyz"`` or
 ``"surface"`` and the object name in ``details["object"]`` (``hole_id`` is not used). :func:`check_file`
 detects the format of a file, reads it if it is supported and runs the matching checks.
+
+Errors: bad content is reported as issues - an empty grid (``grid_empty``), fewer than four distinct XYZ points
+(``xyz_too_few_points``), and a file that cannot be parsed (``file_unreadable``, from :func:`check_file`). Only
+a table without ``x``, ``y``, ``z`` columns raises :class:`~geotoolkit.common.DataError`.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from geotoolkit.common import Issue
+from geotoolkit.common import DataError, Issue, require_columns
 
 from .detect import SUPPORTED, detect_format
 from .dxf import DxfContent, read_dxf
@@ -25,11 +30,23 @@ from .tsurf import read_tsurf
 
 
 def check_grid(grid: Grid, name: str = "grid", max_null_fraction: float = 0.05) -> list[Issue]:
-    """Check a raster grid: cell size, null cells (count, fraction, first positions) and extent."""
+    """Check a raster grid: cell size, null cells (count, fraction, first positions) and extent.
+
+    Args:
+        grid: grid to check.
+        name: object name used in the issues.
+        max_null_fraction: null-cell fraction (0-1) above which the null check is a warning.
+
+    Returns:
+        The issues found, including informational ones.
+    """
     out: list[Issue] = []
     if not np.isfinite(grid.cellsize) or grid.cellsize <= 0:
         out.append(Issue("grid_cell_size", "error", "grid", f"cell size {grid.cellsize} is not positive",
                          details={"object": name}))
+    if grid.values.size == 0:
+        out.append(Issue("grid_empty", "error", "grid", "grid has no cells", details={"object": name}))
+        return out
     null = np.isnan(grid.values)
     n_null, frac = int(null.sum()), float(null.mean())
     if n_null == null.size:
@@ -50,12 +67,31 @@ def check_grid(grid: Grid, name: str = "grid", max_null_fraction: float = 0.05) 
 
 
 def check_xyz_grid(points: pd.DataFrame, name: str = "xyz", tolerance: float = 0.01) -> list[Issue]:
-    """Check x, y, z points meant to form a grid: null z, duplicates, regularity, cell size, rotation, gaps."""
+    """Check x, y, z points meant to form a grid: null z, duplicates, regularity, cell size, rotation, gaps.
+
+    Args:
+        points: DataFrame with ``x, y, z``.
+        name: object name used in the issues.
+        tolerance: largest allowed node offset, as a fraction of the cell size.
+
+    Returns:
+        The issues found, including informational ones.
+
+    Raises:
+        DataError: ``x``, ``y`` or ``z`` is missing.
+    """
+    require_columns(points, ("x", "y", "z"), "xyz points")
     out: list[Issue] = []
     n_null = int(points.z.isna().sum())
     if n_null:
         out.append(Issue("xyz_null_z", "warning", "xyz", f"{n_null} points have no z", details={"object": name,
                                                                                            "count": n_null}))
+    n_distinct = len(points[["x", "y"]].dropna().drop_duplicates())
+    if n_distinct < 4:
+        out.append(Issue("xyz_too_few_points", "error", "xyz",
+                         f"{n_distinct} distinct x, y positions; at least 4 are needed to test a grid",
+                         details={"object": name, "count": n_distinct}))
+        return out
     info = analyse_xyz_grid(points, tolerance)
     if info.n_duplicates:
         out.append(Issue("xyz_duplicate_xy", "error", "xyz", f"{info.n_duplicates} duplicate x, y positions",
@@ -106,6 +142,14 @@ def check_surface(surface: Surface, expect_closed: bool | None = None, area_tol:
     Flags non-finite vertices, out-of-range indices, degenerate triangles (repeated index or zero area relative
     to the bounding box), duplicate triangles, unused vertices, non-manifold edges and reports whether the
     surface is closed. ``expect_closed=True`` turns an open surface into an error (e.g. for solids).
+
+    Args:
+        surface: surface to check.
+        expect_closed: ``True`` for solids, ``False`` for open surfaces, ``None`` to only report.
+        area_tol: triangle area, relative to the bounding-box size, below which a triangle is degenerate.
+
+    Returns:
+        The issues found, including informational ones.
     """
     name = surface.name
     out: list[Issue] = []
@@ -163,24 +207,50 @@ def check_surface(surface: Surface, expect_closed: bool | None = None, area_tol:
 
 
 def read_any(path: str | Path) -> Grid | pd.DataFrame | list[Surface] | DxfContent:
-    """Read a supported file into its natural object: Grid, XYZ DataFrame, list of Surface or DxfContent."""
+    """Read a supported file into its natural object: Grid, XYZ DataFrame, list of Surface or DxfContent.
+
+    Args:
+        path: file to read; the format is detected from its content.
+
+    Returns:
+        The object returned by the reader of the detected format.
+
+    Raises:
+        ValueError: the format is not supported (detected but not parsed, or unknown).
+        DataError: the file is in a supported format but malformed.
+    """
     info = detect_format(path)
     if info.status != SUPPORTED:
         raise ValueError(f"{Path(path).name}: {info.format} is {info.status} ({info.reason})")
-    readers = {"esri_ascii_grid": read_ascii_grid, "xyz_points": read_xyz, "gocad_tsurf": read_tsurf,
+    readers: dict[str, Callable[[str | Path], Grid | pd.DataFrame | list[Surface] | DxfContent]] = {"esri_ascii_grid": read_ascii_grid, "xyz_points": read_xyz, "gocad_tsurf": read_tsurf,
                "wavefront_obj": read_obj, "ascii_dxf": read_dxf}
     return readers[info.format](path)
 
 
 def check_file(path: str | Path, expect_closed: bool | None = None) -> list[Issue]:
-    """Detect, read and quality-check one file. Unsupported formats return a single ``format_*`` issue."""
+    """Detect, read and quality-check one file.
+
+    Unsupported formats return a single ``format_*`` issue and a supported file that cannot be parsed returns a
+    single ``file_unreadable`` error issue.
+
+    Args:
+        path: file to check.
+        expect_closed: passed to :func:`check_surface` for surface files.
+
+    Returns:
+        The issues found for the file.
+    """
     path = Path(path)
     info = detect_format(path)
     if info.status != SUPPORTED:
         sev = "warning" if info.status == "detected-not-parsed" else "error"
         return [Issue(f"format_{info.status.replace('-', '_')}", sev, "file", f"{info.format}: {info.reason}",
                       details={"object": path.name})]
-    obj = read_any(path)
+    try:
+        obj = read_any(path)
+    except DataError as exc:
+        return [Issue("file_unreadable", "error", "file", str(exc), details={"object": path.name,
+                                                                            "format": info.format})]
     if isinstance(obj, Grid):
         return check_grid(obj, path.stem)
     if isinstance(obj, pd.DataFrame):

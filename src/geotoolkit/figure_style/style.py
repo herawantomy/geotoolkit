@@ -45,7 +45,17 @@ _FONT_SIZES: dict[str, dict[str, float]] = {
 
 
 def style_params(context: str = "paper") -> dict[str, Any]:
-    """Return the ``rcParams`` of the geotoolkit style for ``"paper"`` or ``"presentation"``."""
+    """Return the ``rcParams`` of the geotoolkit style for ``"paper"`` or ``"presentation"``.
+
+    Args:
+        context: ``"paper"`` or ``"presentation"``.
+
+    Returns:
+        matplotlib ``rcParams`` keys and values.
+
+    Raises:
+        ValueError: ``context`` is not a known context.
+    """
     if context not in _FONT_SIZES:
         raise ValueError(f"context must be one of {tuple(_FONT_SIZES)}, got {context!r}")
     size = _FONT_SIZES[context]
@@ -79,14 +89,28 @@ def style_params(context: str = "paper") -> dict[str, Any]:
 
 
 def apply_style(context: str = "paper") -> dict[str, Any]:
-    """Apply the geotoolkit style globally and return the parameters that were set."""
+    """Apply the geotoolkit style globally and return the parameters that were set.
+
+    Args:
+        context: ``"paper"`` or ``"presentation"``.
+
+    Returns:
+        The ``rcParams`` keys and values that were applied.
+    """
     params = style_params(context)
-    mpl.rcParams.update(params)
+    mpl.rcParams.update(params)  # type: ignore[arg-type]  # matplotlib stubs accept only literal rcParams keys
     return params
 
 
 @contextmanager
 def style_context(context: str = "paper") -> Iterator[None]:
-    """Apply the geotoolkit style only inside a ``with`` block."""
-    with mpl.rc_context(style_params(context)):
+    """Apply the geotoolkit style only inside a ``with`` block.
+
+    Args:
+        context: ``"paper"`` or ``"presentation"``.
+
+    Yields:
+        Nothing; the style is active until the block ends.
+    """
+    with mpl.rc_context(style_params(context)):  # type: ignore[arg-type]  # matplotlib stubs accept only literal rcParams keys
         yield

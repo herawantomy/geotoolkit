@@ -6,6 +6,8 @@ so charts can be combined into panels or saved with :func:`geotoolkit.figure_sty
 
 from __future__ import annotations
 
+from typing import cast
+
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -18,7 +20,7 @@ _MARKERS = {"pass": "o", "warning": "s", "fail": "X", "not_assessed": "."}
 
 def _axes(ax: Axes | None, figsize: tuple[float, float]) -> tuple[Figure, Axes]:
     if ax is not None:
-        return ax.figure, ax
+        return cast(Figure, ax.figure), ax       # a SubFigure is not used for these charts
     fig = Figure(figsize=figsize)
     return fig, fig.add_subplot()
 
@@ -42,6 +44,19 @@ def plot_crm_control(results: pd.DataFrame, qc_name: str, element: str, unit: st
     """Control chart of one CRM and element: results in sequence with certified value and ±2 / ±3 SD lines.
 
     ``results`` is the output of :func:`geotoolkit.qaqc.crm_results`.
+
+    Args:
+        results: CRM results table.
+        qc_name: CRM name to plot.
+        element: element to plot.
+        unit: unit for the axis label, e.g. ``"g/t"``.
+        ax: axes to draw on; a new figure is created when ``None``.
+
+    Returns:
+        The figure holding the chart.
+
+    Raises:
+        ValueError: there are no results for this CRM and element.
     """
     data = results[(results["qc_name"] == qc_name) & (results["element"] == element)].sort_values("seq")
     if data.empty:
@@ -77,6 +92,20 @@ def plot_blanks(results: pd.DataFrame, element: str, fail_multiple: float = 5.0,
     """Blank chart of one element in sequence with detection limit and failure threshold.
 
     ``results`` is the output of :func:`geotoolkit.qaqc.blank_results`.
+
+    Args:
+        results: blank results table.
+        element: element to plot.
+        fail_multiple: failure multiple of the detection limit (drawn as a line).
+        warn_multiple: warning multiple of the detection limit; ``None`` draws no warning line.
+        unit: unit for the axis label, e.g. ``"g/t"``.
+        ax: axes to draw on; a new figure is created when ``None``.
+
+    Returns:
+        The figure holding the chart (log value axis).
+
+    Raises:
+        ValueError: there are no blank results for this element.
     """
     data = results[results["element"] == element].sort_values("seq")
     if data.empty:
@@ -107,6 +136,20 @@ def plot_duplicates(assessed: pd.DataFrame, element: str, qc_type: str, metric: 
 
     ``assessed`` is the output of :func:`geotoolkit.qaqc.assess_pairs`. The limit lines are drawn exactly where
     a pair reaches the limit of its metric (e.g. ±20 % HARD).
+
+    Args:
+        assessed: assessed duplicate pairs.
+        element: element to plot.
+        qc_type: duplicate type to plot, e.g. ``"FDUP"``.
+        metric: ``"hard"`` or ``"rd"``, the metric of the limit lines.
+        unit: unit for the axis labels, e.g. ``"g/t"``.
+        ax: axes to draw on; a new figure is created when ``None``.
+
+    Returns:
+        The figure holding the chart.
+
+    Raises:
+        ValueError: there are no pairs with positive original and duplicate values.
     """
     data = assessed[(assessed["element"] == element) & (assessed["qc_type"] == qc_type)].dropna(
         subset=["original", "duplicate"])

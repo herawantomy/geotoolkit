@@ -18,6 +18,16 @@ def save_figure(fig: Figure, path: str | Path, dpi: int = PUBLICATION_DPI,
     ``path`` may carry an extension (``map.png``). Give ``formats`` (e.g. ``("png", "pdf")``) to write the
     same figure in several formats next to each other; the extension of ``path`` is then replaced. Missing
     parent folders are created.
+
+    Args:
+        fig: figure to save.
+        path: output file; its extension is the format unless ``formats`` is given (default ``png``).
+        dpi: raster resolution in dots per inch.
+        formats: optional formats to write, e.g. ``("png", "pdf")``.
+        transparent: save with a transparent background.
+
+    Returns:
+        The written file paths, one per format.
     """
     path = Path(path)
     exts = [f.lstrip(".") for f in formats] if formats else [path.suffix.lstrip(".") or "png"]

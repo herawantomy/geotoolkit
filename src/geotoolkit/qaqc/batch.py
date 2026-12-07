@@ -25,6 +25,15 @@ def batch_status(issues: Iterable[Issue], batches: Iterable[str],
     (e.g. CRM bias over the whole programme) are not counted here. ``qc_counts`` (optional) is a table indexed
     by batch with the number of each QC type inserted, joined to the output. ``reasons`` lists the errors of a
     failed batch, or the warnings of a batch with warnings only.
+
+    Args:
+        issues: issues of all QA/QC checks (their ``details["batch"]`` assigns them to a batch).
+        batches: every batch to report, including batches without issues.
+        qc_counts: optional QC insertion counts per batch (see :func:`qc_insertion_counts`).
+
+    Returns:
+        One row per batch with ``batch``, ``status``, ``n_errors``, ``n_warnings``, ``reasons`` and any
+        ``n_<qc_type>`` count columns, sorted by batch.
     """
     found: dict[str, dict[str, list[str]]] = {str(b): {"error": [], "warning": []} for b in batches}
     for issue in issues:
@@ -46,7 +55,16 @@ def batch_status(issues: Iterable[Issue], batches: Iterable[str],
 
 
 def qc_insertion_counts(qaqc: pd.DataFrame) -> pd.DataFrame:
-    """Number of inserted QC samples of each type per batch (columns ``n_<qc_type>``)."""
+    """Number of inserted QC samples of each type per batch (columns ``n_<qc_type>``).
+
+    Args:
+        qaqc: inserted control samples with ``batch`` and ``qc_type`` columns.
+
+    Returns:
+        Counts indexed by batch, one ``n_<qc_type>`` column per QC type (empty for an empty table).
+    """
+    if qaqc.empty:
+        return pd.DataFrame(index=pd.Index([], name="batch"))
     counts = qaqc.groupby(["batch", "qc_type"]).size().unstack(fill_value=0)
     counts.columns = [f"n_{str(c).lower()}" for c in counts.columns]
     return counts

@@ -49,6 +49,22 @@ result = validate_tables(collar, survey, {"assay": assay}, bounds=..., elements=
 result.summary
 ```
 
+## Errors
+
+Problems in the data values are issues; only a table that cannot be checked raises
+`geotoolkit.common.DataError` (a `ValueError` subclass).
+
+| Bad input | Result |
+|---|---|
+| required column missing (`hole_id`, `x`, `from` ...) or empty CSV file | `DataError` naming the table and columns |
+| depths, coordinates or angles stored as text | `DataError` naming the column and example values |
+| grade column holding text such as `"<0.01"` | issue `grade_non_numeric`, severity error; convert to `-0.01` first |
+| duplicate hole IDs in the collar table | issue `collar_duplicate`, severity error |
+| zero-length interval (`from == to`) | issue `interval_from_ge_to`, severity error |
+| column that is entirely empty (NaN) | missing collar values are errors; an empty grade column gives no issue |
+| `bounds` without `xmin`, `xmax`, `ymin` or `ymax` | `ConfigError` |
+| empty tables | no issues |
+
 ## Limits
 
 * Checks are mechanical: a flagged value needs a geologist's review before it is changed in the database.

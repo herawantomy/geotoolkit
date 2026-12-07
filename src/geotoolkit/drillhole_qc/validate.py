@@ -21,17 +21,34 @@ class ValidationResult:
 
     @property
     def table(self) -> pd.DataFrame:
+        """All issues as a DataFrame, one row per issue."""
         return issues_to_frame(self.issues)
 
     @property
     def summary(self) -> pd.DataFrame:
+        """Issue counts per severity and check, most serious first."""
         return summarise(self.issues)
 
     def count(self, severity: str | None = None) -> int:
+        """Count issues, optionally of one severity only.
+
+        Args:
+            severity: ``"error"``, ``"warning"`` or ``"info"``; ``None`` counts every issue.
+
+        Returns:
+            Number of matching issues.
+        """
         return sum(1 for i in self.issues if severity is None or i.severity == severity)
 
     def write(self, folder: str | Path) -> dict[str, Path]:
-        """Write ``issues.csv`` and ``summary.csv`` into ``folder``."""
+        """Write ``issues.csv`` and ``summary.csv`` into ``folder``.
+
+        Args:
+            folder: output folder; created if missing.
+
+        Returns:
+            Mapping ``{"issues": path, "summary": path}``.
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         paths = {"issues": folder / "issues.csv", "summary": folder / "summary.csv"}
@@ -44,7 +61,20 @@ def validate_tables(collar: pd.DataFrame, survey: pd.DataFrame | None = None,
                     intervals: dict[str, pd.DataFrame] | None = None, *, bounds: dict[str, float] | None = None,
                     elements: tuple[str, ...] = (), upper_limits: dict[str, float] | None = None,
                     max_dls_per_30m: float = 3.0) -> ValidationResult:
-    """Run every check on in-memory tables. ``intervals`` maps a table name to its DataFrame."""
+    """Run every check on in-memory tables. ``intervals`` maps a table name to its DataFrame.
+
+    Args:
+        collar: collar table with standard column names.
+        survey: optional survey table.
+        intervals: optional ``{table_name: DataFrame}`` of interval tables (assay, lithology ...).
+        bounds: optional project extent ``{xmin, xmax, ymin, ymax}`` (m).
+        elements: element columns of the ``assay`` table to check.
+        upper_limits: optional plausible maximum per element, in the data units.
+        max_dls_per_30m: dogleg severity limit (degrees per 30 m).
+
+    Returns:
+        All issues found.
+    """
     issues: list[Issue] = []
     issues += checks.check_collar_duplicates(collar)
     issues += checks.check_collar_missing_coordinates(collar)
@@ -79,6 +109,12 @@ def validate_from_config(config_path: str | Path) -> ValidationResult:
         elements: [Au, Cu]
         upper_limits: {Au: 100, Cu: 30}
         max_dogleg_per_30m: 3.0
+
+    Args:
+        config_path: YAML configuration file.
+
+    Returns:
+        All issues found.
     """
     cfg = load_config(config_path, required=("tables",))
     cols = cfg.get("columns", {}) or {}

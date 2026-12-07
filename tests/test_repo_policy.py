@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = {".py", ".md", ".yaml", ".yml", ".toml", ".cff", ".txt", ".csv", ".json", ".html"}
-SKIP = {".git", "build", "dist", "__pycache__", ".pytest_cache", ".ruff_cache", ".venv"}
+SKIP = {".git", "build", "dist", "site", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".venv"}
 
 PATTERNS = {
     "windows user path": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]", re.I),
@@ -36,6 +36,23 @@ def test_no_forbidden_pattern(name):
             if pat.search(line):
                 hits.append(f"{p.relative_to(ROOT)}:{i}")
     assert not hits, f"{name} found in: {hits[:10]}"
+
+
+UTM_LIKE = re.compile(r"(?<![\w.])\d{6,7}\.\d+(?![\w.])|(?<![\w.])\d{6,7}(?![\w.])")
+
+
+def test_coordinates_are_synthetic():
+    """Example data, configs, docs and tests use local grids (< 100 000 m). Six- or seven-digit numbers look
+    like real projected coordinates (UTM eastings / northings) and must not appear."""
+    hits = []
+    for p in _files():
+        rel = p.relative_to(ROOT)
+        if rel.parts[0] not in ("examples", "docs", "tests") or p.name == "test_repo_policy.py":
+            continue
+        for i, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if UTM_LIKE.search(line):
+                hits.append(f"{rel}:{i}")
+    assert not hits, f"real-looking coordinates found in: {hits[:10]}"
 
 
 def test_no_large_files():

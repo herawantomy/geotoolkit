@@ -9,6 +9,9 @@ exactly on that arc by spherical interpolation of the direction vector; below th
 continues straight. If a hole has no station at the collar, the shallowest station's orientation is used from
 the collar down; a hole with no survey at all uses the collar ``azimuth``/``dip`` columns when present, or is
 treated as vertical.
+
+Errors: :class:`~geotoolkit.common.DataError` for missing collar / survey columns or text in their numeric
+columns. Holes without a collar get NaN coordinates (not an error).
 """
 
 from __future__ import annotations
@@ -18,11 +21,21 @@ from collections.abc import Iterable
 import numpy as np
 import pandas as pd
 
+from geotoolkit.common import require_columns, require_numeric
+
 _EPS = 1e-9
 
 
 def direction_vectors(azimuth: np.ndarray, dip: np.ndarray) -> np.ndarray:
-    """Unit direction vectors ``(east, north, up)`` for arrays of azimuth and dip in degrees."""
+    """Unit direction vectors ``(east, north, up)`` for arrays of azimuth and dip in degrees.
+
+    Args:
+        azimuth: azimuths in degrees clockwise from grid north.
+        dip: dips in degrees, negative downwards.
+
+    Returns:
+        ``(n, 3)`` array of unit vectors (east, north, up).
+    """
     az = np.radians(np.asarray(azimuth, dtype=float))
     dp = np.radians(np.asarray(dip, dtype=float))
     return np.column_stack([np.cos(dp) * np.sin(az), np.cos(dp) * np.cos(az), np.sin(dp)])
@@ -65,6 +78,14 @@ def hole_positions(collar_xyz: tuple[float, float, float], stations: pd.DataFram
     """Return an ``(n, 3)`` array of x, y, z at downhole ``depths`` for one hole.
 
     ``stations`` needs ``depth``, ``azimuth`` and ``dip`` columns, sorted by depth, starting at depth 0.
+
+    Args:
+        collar_xyz: collar coordinates ``(x, y, z)`` in metres.
+        stations: survey stations with ``depth`` (m), ``azimuth`` and ``dip`` (degrees).
+        depths: downhole depths in metres at which to compute positions.
+
+    Returns:
+        ``(n, 3)`` array of x, y, z in metres, one row per depth.
     """
     depths = np.asarray(list(depths), dtype=float)
     md = stations["depth"].to_numpy(float)
@@ -94,7 +115,26 @@ def desurvey_depths(collar: pd.DataFrame, survey: pd.DataFrame | None, holes: It
     """Desurvey arbitrary ``(hole_id, depth)`` pairs. Returns columns ``hole_id, depth, x, y, z``.
 
     Holes without a collar row get NaN coordinates.
+
+    Args:
+        collar: collar table with ``hole_id, x, y, z`` and optional ``azimuth``, ``dip`` (degrees).
+        survey: survey table with ``hole_id, depth, azimuth, dip``, or ``None`` (holes use the collar
+            orientation or are vertical).
+        holes: hole ID of each query point.
+        depths: downhole depth of each query point in metres.
+
+    Returns:
+        DataFrame with ``hole_id, depth, x, y, z`` (m), one row per query point.
+
+    Raises:
+        DataError: the collar lacks ``hole_id, x, y, z``, the survey lacks ``hole_id, depth, azimuth, dip``, or
+            one of their numeric columns holds text.
     """
+    require_columns(collar, ("hole_id", "x", "y", "z"), "collar")
+    require_numeric(collar, ("x", "y", "z", "azimuth", "dip"), "collar")
+    if survey is not None:
+        require_columns(survey, ("hole_id", "depth", "azimuth", "dip"), "survey")
+        require_numeric(survey, ("depth", "azimuth", "dip"), "survey")
     query = pd.DataFrame({"hole_id": list(holes), "depth": np.asarray(list(depths), dtype=float)})
     query[["x", "y", "z"]] = np.nan
     c = collar.drop_duplicates("hole_id").set_index("hole_id")
@@ -114,7 +154,21 @@ def desurvey_depths(collar: pd.DataFrame, survey: pd.DataFrame | None, holes: It
 
 def desurvey_intervals(intervals: pd.DataFrame, collar: pd.DataFrame,
                        survey: pd.DataFrame | None) -> pd.DataFrame:
-    """Return a copy of an interval table with ``x, y, z`` of each interval midpoint added."""
+    """Return a copy of an interval table with ``x, y, z`` of each interval midpoint added.
+
+    Args:
+        intervals: interval table with ``hole_id, from, to`` (m).
+        collar: collar table with ``hole_id, x, y, z``.
+        survey: survey table with ``hole_id, depth, azimuth, dip``, or ``None``.
+
+    Returns:
+        Copy of ``intervals`` with midpoint coordinates ``x, y, z`` (m); NaN for holes without a collar.
+
+    Raises:
+        DataError: a required column is missing or one of the numeric columns holds text.
+    """
+    require_columns(intervals, ("hole_id", "from", "to"), "interval")
+    require_numeric(intervals, ("from", "to"), "interval")
     out = intervals.copy()
     mid = (out["from"].to_numpy(float) + out["to"].to_numpy(float)) / 2.0
     pos = desurvey_depths(collar, survey, out["hole_id"], mid)

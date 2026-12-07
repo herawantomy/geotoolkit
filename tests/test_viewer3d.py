@@ -93,3 +93,12 @@ def test_register_cli_adds_subcommand(tmp_path):
     args = parser.parse_args(["viewer3d", str(EXAMPLE_CONFIG), "--out", str(tmp_path / "v.html")])
     assert args.func(args) == 0
     assert (tmp_path / "v.html").is_file()
+
+
+def test_html_div_id_is_fixed(tables, tmp_path):
+    p, _, _ = tables
+    fig = build_viewer(p.collar, p.survey, p.assay, "Au")
+    default = write_html(fig, tmp_path / "a.html").read_text(encoding="utf-8")
+    custom = write_html(fig, tmp_path / "b.html", div_id="my-plot").read_text(encoding="utf-8")
+    assert '<div id="geotoolkit-viewer"' in default and 'Plotly.newPlot(' in default
+    assert '<div id="my-plot"' in custom and "geotoolkit-viewer" not in custom

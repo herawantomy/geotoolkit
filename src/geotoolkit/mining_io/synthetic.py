@@ -61,7 +61,7 @@ def make_xyz_points(rotation_deg: float = XYZ_ROTATION_DEG, n_missing: int = XYZ
     x = ORIGIN[0] + 200 + u * np.cos(a) - v * np.sin(a)
     y = ORIGIN[1] + 200 + u * np.sin(a) + v * np.cos(a)
     df = pd.DataFrame({"x": np.round(x, 6), "y": np.round(y, 6), "z": np.round(_terrain(x, y), 3)})
-    drop = np.linspace(1, len(df) - 2, n_missing).astype(int) if n_missing else []
+    drop: np.ndarray | list[int] = np.linspace(1, len(df) - 2, n_missing).astype(int) if n_missing else []
     return df.drop(index=drop).reset_index(drop=True)
 
 

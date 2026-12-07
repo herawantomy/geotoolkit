@@ -11,13 +11,15 @@ duplicates), decides which laboratory batches pass, and draws the standard QA/QC
 | CRM | z-score | \|z\| > 3 | error (batch fails) |
 | CRM | consecutive warnings of the same CRM and element on the same side of the mean | 2 in a row | error (batch fails) |
 | CRM | mean bias over all results of a CRM | \|bias\| > 5 % | warning (programme level) |
-| CRM | CRM or element without a certified value | - | warning |
+| CRM | CRM or element without a certified value ("missing standard certificate") | - | error (not scored) |
+| CRM | certificate SD zero, negative or missing | - | error (not scored) |
 | blank | value as a multiple of the detection limit | > 5 x DL | error (batch fails) |
 | blank | optional warning band | > 3 x DL | warning |
 | duplicate | HARD `\|a - b\| / (a + b) x 100` (or RD = 2 x HARD) per pair | > limit of the duplicate type | error (batch fails; configurable) |
 | duplicate | pairs with mean below 10 x DL | - | not assessed |
 | duplicate | pass rate per duplicate type and element | < minimum pass rate | warning (programme level) |
 | duplicate | original sample not found in the assay table | - | warning |
+| duplicate | sample ID repeated in the assay table (ambiguous original) | - | error |
 
 Every threshold is set in the YAML configuration. The **batch status table** gives one row per batch:
 `fail` if it has any error, `warning` if it has warnings only, `pass` otherwise, with the reasons and the number
@@ -74,6 +76,24 @@ write_charts(result, "charts")
 The single checks (`crm_results`, `check_crm`, `blank_results`, `check_blanks`, `duplicate_pairs`,
 `assess_pairs`, `check_duplicates`, `batch_status`) and charts (`plot_crm_control`, `plot_blanks`,
 `plot_duplicates`) can also be called on their own.
+
+## Errors
+
+Problems in the QC values are issues; a table that cannot be scored at all raises
+`geotoolkit.common.DataError` (a `ValueError` subclass).
+
+| Bad input | Result |
+|---|---|
+| CRM with no certified value in the standards table | issue `crm_no_standard`, severity error, results not scored |
+| certificate SD of zero, below zero or empty | issue `crm_invalid_sd`, severity error, results not scored (no infinite z-scores) |
+| certified value of zero | bias % is NaN, not infinite |
+| the same CRM and element listed twice in the standards table | `DataError` naming the pairs |
+| sample ID repeated in the routine assay table | issue `assay_duplicate_sample_id`, severity error; the first row is used for pairing |
+| results stored as text (`"<0.01"`) | `DataError` naming the column and example values |
+| detection limit zero, negative or not a number | `DataError` |
+| missing required column (after the column mapping), empty CSV file | `DataError` naming the columns / file |
+| no elements given, or none of them is a column of the QC table | `DataError` |
+| empty QC table | empty result tables, no issues |
 
 ## Limits
 

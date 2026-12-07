@@ -71,6 +71,25 @@ swath_tables(comp, blocks, "Au", {"x": 200, "y": 250, "z": 20})
 * a spherical model fitted to a simulated Gaussian field recovers the planted range within 25 %;
 * swath means of the IDW model correlate with composite means (r > 0.9 by elevation) and peak in the same slice.
 
+## Errors
+
+Cleaning decisions are issues (see `prepare_inputs`). Inputs that cannot be cleaned raise
+`geotoolkit.common.DataError` (a `ValueError` subclass):
+
+| Bad input | Result |
+|---|---|
+| missing column (collar `x, y, z`, survey `depth, azimuth, dip`, interval `from, to`, grade) | `DataError` naming the table and columns |
+| grade, depth or coordinates stored as text (`"<0.01"`) | `DataError` naming the column and example values; convert to `-0.01` first |
+| duplicate collar hole IDs | first row kept, issue `prepare_collar_duplicate_dropped` |
+| zero-length interval (`from == to`) | dropped by `prepare_inputs` (issue `prepare_interval_dropped`); `composite` raises `DataError` |
+| overlapping intervals passed straight to `composite` | `DataError` |
+| empty interval table | `composite` returns an empty table |
+| single hole or single interval | runs; the variogram model is `None` when it cannot be fitted |
+| no composite with coordinates (assay hole IDs not in the collar) | `DataError` from `run_workflow` |
+| constant grades (zero variance) | `fit_spherical` raises `DataError`; the workflow stores no model |
+| no values for a top-cut percentile or cap | `DataError`; all-zero grades give a cap equal to the data |
+| block size, search radius, cell size or swath width not positive | `DataError` |
+
 ## Limits
 
 * IDW only, axis-aligned search, no domain boundaries on blocks (the example estimate is unconstrained) - use

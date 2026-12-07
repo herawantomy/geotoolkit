@@ -5,6 +5,11 @@ Every function takes plain DataFrames with standard column names (``hole_id``, `
 :class:`~geotoolkit.common.Issue`. Map your own column names to these with
 :func:`geotoolkit.drillhole_qc.io.rename_columns` before calling the checks.
 
+Errors: problems in the data values are returned as issues. A table that cannot be checked at all - a required
+column is missing, or depths / coordinates / angles are stored as text - raises
+:class:`~geotoolkit.common.DataError` naming the table and columns. Grade columns holding text such as
+``"<0.01"`` give a ``grade_non_numeric`` error issue rather than an exception.
+
 The checks follow the order a database geologist works in: collars first (identity and location), then
 downhole surveys, then interval tables (assay, lithology, alteration ...), then grade values.
 """
@@ -12,25 +17,48 @@ downhole surveys, then interval tables (assay, lithology, alteration ...), then 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import cast
 
 import numpy as np
 import pandas as pd
 
-from geotoolkit.common import Issue
+from geotoolkit.common import ConfigError, Issue, non_numeric_examples, require_columns, require_numeric
+
+
+def _require(df: pd.DataFrame, columns: tuple[str, ...], table: str, numeric: tuple[str, ...] = ()) -> None:
+    """Raise DataError for missing columns or text in numeric columns."""
+    require_columns(df, columns, table)
+    require_numeric(df, numeric, table)
 
 # ----------------------------------------------------------------------------------------------- collars
 
 
 def check_collar_duplicates(collar: pd.DataFrame) -> list[Issue]:
-    """Flag hole IDs that appear more than once in the collar table."""
+    """Flag hole IDs that appear more than once in the collar table.
+
+    Args:
+        collar: collar table with ``hole_id``.
+
+    Returns:
+        One ``collar_duplicate`` error per repeated hole ID.
+    """
+    _require(collar, ("hole_id",), "collar")
     dup = collar.loc[collar.hole_id.duplicated(keep=False), "hole_id"]
-    return [Issue("collar_duplicate", "error", "collar", f"hole_id appears {n} times in the collar table", h,
+    return [Issue("collar_duplicate", "error", "collar", f"hole_id appears {n} times in the collar table", cast(str, h),
                   {"count": int(n)})
             for h, n in dup.value_counts().sort_index().items()]
 
 
 def check_collar_missing_coordinates(collar: pd.DataFrame) -> list[Issue]:
-    """Flag collars with a missing x, y, z or max_depth."""
+    """Flag collars with a missing x, y, z or max_depth.
+
+    Args:
+        collar: collar table with ``hole_id``, ``x``, ``y``, ``z`` (m) and ``max_depth`` (m).
+
+    Returns:
+        One ``collar_missing_value`` error per missing value.
+    """
+    _require(collar, ("hole_id", "x", "y", "z", "max_depth"), "collar")
     out = []
     for col in ("x", "y", "z", "max_depth"):
         for h in collar.loc[collar[col].isna(), "hole_id"]:
@@ -39,7 +67,22 @@ def check_collar_missing_coordinates(collar: pd.DataFrame) -> list[Issue]:
 
 
 def check_collar_bounds(collar: pd.DataFrame, bounds: dict[str, float]) -> list[Issue]:
-    """Flag collars outside the project bounding box ``{xmin, xmax, ymin, ymax}``."""
+    """Flag collars outside the project bounding box ``{xmin, xmax, ymin, ymax}``.
+
+    Args:
+        collar: collar table with ``hole_id``, ``x`` and ``y`` (m).
+        bounds: project extent with keys ``xmin``, ``xmax``, ``ymin``, ``ymax`` (m, same CRS as the collars).
+
+    Returns:
+        One ``collar_outside_bounds`` error per collar outside the box.
+
+    Raises:
+        ConfigError: ``bounds`` lacks one of the four keys.
+    """
+    _require(collar, ("hole_id", "x", "y"), "collar", ("x", "y"))
+    missing = [k for k in ("xmin", "xmax", "ymin", "ymax") if k not in bounds]
+    if missing:
+        raise ConfigError(f"bounds is missing keys: {', '.join(missing)}")
     bad = collar[(collar.x < bounds["xmin"]) | (collar.x > bounds["xmax"])
                  | (collar.y < bounds["ymin"]) | (collar.y > bounds["ymax"])]
     return [Issue("collar_outside_bounds", "error", "collar", "collar lies outside the project bounds", r.hole_id,
@@ -50,7 +93,16 @@ def check_collar_vs_topography(collar: pd.DataFrame, topo_z: pd.Series, toleranc
     """Compare collar elevations with a topography value per hole (e.g. sampled from a DTM).
 
     ``topo_z`` is indexed by hole_id. Differences larger than ``tolerance`` metres are flagged.
+
+    Args:
+        collar: collar table with ``hole_id`` and ``z`` (m).
+        topo_z: topography elevation per hole (m), indexed by ``hole_id``.
+        tolerance: largest acceptable absolute difference (m).
+
+    Returns:
+        One ``collar_topography_mismatch`` warning per hole beyond the tolerance.
     """
+    _require(collar, ("hole_id", "z"), "collar", ("z",))
     merged = collar.set_index("hole_id")["z"].to_frame().join(topo_z.rename("topo_z"), how="inner")
     merged["diff"] = merged.z - merged.topo_z
     bad = merged[merged["diff"].abs() > tolerance]
@@ -63,7 +115,15 @@ def check_collar_vs_topography(collar: pd.DataFrame, topo_z: pd.Series, toleranc
 
 
 def check_survey_ranges(survey: pd.DataFrame) -> list[Issue]:
-    """Flag azimuths outside 0..360 and dips outside -90..90."""
+    """Flag azimuths outside 0..360 and dips outside -90..90.
+
+    Args:
+        survey: survey table with ``hole_id``, ``depth`` (m), ``azimuth`` and ``dip`` (degrees).
+
+    Returns:
+        ``survey_azimuth_range`` and ``survey_dip_range`` errors, one per bad station.
+    """
+    _require(survey, ("hole_id", "depth", "azimuth", "dip"), "survey", ("depth", "azimuth", "dip"))
     out = []
     for r in survey[(survey.azimuth < 0) | (survey.azimuth > 360)].itertuples():
         out.append(Issue("survey_azimuth_range", "error", "survey", f"azimuth {r.azimuth} outside 0-360", r.hole_id,
@@ -75,7 +135,19 @@ def check_survey_ranges(survey: pd.DataFrame) -> list[Issue]:
 
 
 def check_survey_depth(survey: pd.DataFrame, collar: pd.DataFrame) -> list[Issue]:
-    """Flag survey stations deeper than the hole's maximum depth."""
+    """Flag survey stations deeper than the hole's maximum depth.
+
+    Args:
+        survey: survey table with ``hole_id`` and ``depth`` (m).
+        collar: collar table with ``hole_id`` and ``max_depth`` (m).
+
+    Returns:
+        One ``survey_beyond_max_depth`` error per station below the end of hole.
+    """
+    _require(survey, ("hole_id", "depth"), "survey", ("depth",))
+    _require(collar, ("hole_id", "max_depth"), "collar", ("max_depth",))
+    if survey.empty or collar.empty:
+        return []
     m = survey.merge(collar[["hole_id", "max_depth"]].drop_duplicates("hole_id"), on="hole_id", how="inner")
     bad = m[m.depth > m.max_depth + 1e-6]
     return [Issue("survey_beyond_max_depth", "error", "survey",
@@ -84,7 +156,16 @@ def check_survey_depth(survey: pd.DataFrame, collar: pd.DataFrame) -> list[Issue
 
 
 def dogleg_severity(survey: pd.DataFrame) -> pd.DataFrame:
-    """Return dogleg severity (degrees per 30 m) between consecutive survey stations."""
+    """Return dogleg severity (degrees per 30 m) between consecutive survey stations.
+
+    Args:
+        survey: survey table with ``hole_id``, ``depth`` (m), ``azimuth`` and ``dip`` (degrees).
+
+    Returns:
+        DataFrame with ``hole_id``, ``depth`` (m), ``interval`` (m from the previous station) and
+        ``dls_per_30m`` (degrees per 30 m); the first station of each hole is omitted.
+    """
+    _require(survey, ("hole_id", "depth", "azimuth", "dip"), "survey", ("depth", "azimuth", "dip"))
     s = survey.sort_values(["hole_id", "depth"]).copy()
     inc = np.radians(90.0 + s.dip.to_numpy())          # dip -90 (down) -> inclination 0
     az = np.radians(s.azimuth.to_numpy())
@@ -98,7 +179,15 @@ def dogleg_severity(survey: pd.DataFrame) -> pd.DataFrame:
 
 
 def check_survey_dogleg(survey: pd.DataFrame, max_dls_per_30m: float = 3.0) -> list[Issue]:
-    """Flag abrupt changes in hole direction (dogleg severity above the limit)."""
+    """Flag abrupt changes in hole direction (dogleg severity above the limit).
+
+    Args:
+        survey: survey table with ``hole_id``, ``depth`` (m), ``azimuth`` and ``dip`` (degrees).
+        max_dls_per_30m: largest acceptable dogleg severity (degrees per 30 m).
+
+    Returns:
+        One ``survey_dogleg`` warning per station above the limit.
+    """
     dls = dogleg_severity(survey)
     bad = dls[dls.dls_per_30m > max_dls_per_30m]
     return [Issue("survey_dogleg", "warning", "survey",
@@ -110,7 +199,16 @@ def check_survey_dogleg(survey: pd.DataFrame, max_dls_per_30m: float = 3.0) -> l
 
 
 def check_interval_geometry(intervals: pd.DataFrame, table: str) -> list[Issue]:
-    """Flag intervals with from >= to, overlapping intervals and gaps within a hole."""
+    """Flag intervals with from >= to, overlapping intervals and gaps within a hole.
+
+    Args:
+        intervals: interval table with ``hole_id``, ``from`` and ``to`` (m).
+        table: table name reported in the issues (e.g. ``"assay"``).
+
+    Returns:
+        ``interval_from_ge_to`` and ``interval_overlap`` errors and ``interval_gap`` info issues.
+    """
+    _require(intervals, ("hole_id", "from", "to"), table, ("from", "to"))
     out = []
     # "from" is a Python keyword, so rows are read with iterrows() instead of itertuples()
     for _, r in intervals[intervals["from"] >= intervals["to"]].iterrows():
@@ -131,7 +229,20 @@ def check_interval_geometry(intervals: pd.DataFrame, table: str) -> list[Issue]:
 
 
 def check_interval_depth(intervals: pd.DataFrame, collar: pd.DataFrame, table: str) -> list[Issue]:
-    """Flag intervals that end deeper than the hole's maximum depth."""
+    """Flag intervals that end deeper than the hole's maximum depth.
+
+    Args:
+        intervals: interval table with ``hole_id`` and ``to`` (m).
+        collar: collar table with ``hole_id`` and ``max_depth`` (m).
+        table: table name reported in the issues.
+
+    Returns:
+        One ``interval_beyond_max_depth`` error per interval below the end of hole.
+    """
+    _require(intervals, ("hole_id", "to"), table, ("to",))
+    _require(collar, ("hole_id", "max_depth"), "collar", ("max_depth",))
+    if intervals.empty or collar.empty:
+        return []
     m = intervals.merge(collar[["hole_id", "max_depth"]].drop_duplicates("hole_id"), on="hole_id", how="inner")
     bad = m[m["to"] > m.max_depth + 1e-6]
     return [Issue("interval_beyond_max_depth", "error", table,
@@ -140,7 +251,18 @@ def check_interval_depth(intervals: pd.DataFrame, collar: pd.DataFrame, table: s
 
 
 def check_orphans(child: pd.DataFrame, collar: pd.DataFrame, table: str) -> list[Issue]:
-    """Flag hole IDs in a child table that have no collar."""
+    """Flag hole IDs in a child table that have no collar.
+
+    Args:
+        child: survey or interval table with ``hole_id``.
+        collar: collar table with ``hole_id``.
+        table: name of the child table reported in the issues.
+
+    Returns:
+        One ``orphan_hole`` error per hole ID without a collar.
+    """
+    _require(child, ("hole_id",), table)
+    _require(collar, ("hole_id",), "collar")
     orphans = sorted(set(child.hole_id) - set(collar.hole_id))
     return [Issue("orphan_hole", "error", table, "hole has rows in this table but no collar", h) for h in orphans]
 
@@ -153,14 +275,34 @@ def check_grade_values(assay: pd.DataFrame, elements: Iterable[str],
     """Flag negative grades and grades above a plausible upper limit per element.
 
     Negative values are often below-detection codes (e.g. ``-0.01``) loaded as numbers; they must be converted
-    to a documented replacement value before statistics.
+    to a documented replacement value before statistics. An element column holding text (``"<0.01"``) gives one
+    ``grade_non_numeric`` error and is not checked further.
+
+    Args:
+        assay: assay table with ``hole_id`` and one column per element.
+        elements: element columns to check.
+        upper_limits: optional plausible maximum per element, in the data units (e.g. g/t Au, % Cu).
+
+    Returns:
+        ``grade_column_missing``, ``grade_non_numeric`` and ``grade_negative`` errors and ``grade_above_limit``
+        warnings.
     """
+    _require(assay, ("hole_id",), "assay")
     upper_limits = upper_limits or {}
     out = []
     for el in elements:
         if el not in assay.columns:
             out.append(Issue("grade_column_missing", "error", "assay", f"element column {el!r} not found"))
             continue
+        examples = [] if pd.api.types.is_numeric_dtype(assay[el]) else non_numeric_examples(assay[el])
+        if examples:
+            out.append(Issue("grade_non_numeric", "error", "assay",
+                             f"{el} holds non-numeric values (e.g. {', '.join(map(repr, examples))}); convert "
+                             "text codes such as '<0.01' to numbers (-0.01) before loading",
+                             details={"element": el, "examples": examples}))
+            continue
+        if not pd.api.types.is_numeric_dtype(assay[el]):      # numbers stored as text, e.g. "0.25"
+            assay = assay.assign(**{el: pd.to_numeric(assay[el])})
         for r in assay[assay[el] < 0].itertuples():
             out.append(Issue("grade_negative", "error", "assay", f"{el} = {getattr(r, el)} is negative",
                              r.hole_id, {"element": el, "sample_id": getattr(r, "sample_id", None)}))

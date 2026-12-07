@@ -39,7 +39,7 @@ From Python:
 ```python
 from geotoolkit.viewer3d import build_viewer, write_html
 fig = build_viewer(collar, survey, assay, "Au", blocks=blocks, cutoff=0.5, surface=topo, title="My project")
-write_html(fig, "viewer.html")
+write_html(fig, "viewer.html")                 # div_id="geotoolkit-viewer" by default
 ```
 
 ## Configuration
@@ -58,6 +58,21 @@ surface: {path: data/topography.csv, opacity: 0.4}
 vertical_exaggeration: 1.0
 output: output/synthetic_viewer.html
 ```
+
+## Reproducibility and tests
+
+* The plot element has a fixed id, `geotoolkit-viewer` (`write_html(fig, path, div_id=...)` and
+  `build_viewer_from_config(..., div_id=...)` to change it); plotly would otherwise insert a random UUID. With
+  no random parts, the same inputs give a byte-identical HTML file **for a given environment** (Python, plotly,
+  numpy, pandas versions). Another plotly version embeds another plotly.js and may serialise the figure
+  differently, so digests are not portable across environments.
+* `tests/test_end_to_end.py` runs the real command (`geotoolkit viewer3d examples/viewer3d/config.yaml --out
+  ...`), decodes the figure JSON from the `Plotly.newPlot(...)` call in the HTML (including plotly's base64
+  typed arrays) and checks: layer names; one drillhole trace piece per valid hole (holes dropped by cleaning are
+  not drawn); collar labels; colour-axis field and range; block count after the cut-off; no external
+  `<script src="http...">`; plotly.js inlined; and equal SHA-256 digests of the figure JSON and of the whole
+  file across two builds in the same run. Digests are compared, never hard-coded.
+* CI runs these tests on Linux and Windows, so the checks above hold on both platforms.
 
 ## Limits
 

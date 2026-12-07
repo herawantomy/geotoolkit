@@ -102,7 +102,15 @@ def _classify_text(lines: list[str]) -> tuple[str, str, str]:
 
 
 def detect_format(path: str | Path, sample_bytes: int = 8192) -> FormatInfo:
-    """Classify ``path`` as ``supported``, ``detected-not-parsed`` or ``unknown`` from its first bytes."""
+    """Classify ``path`` as ``supported``, ``detected-not-parsed`` or ``unknown`` from its first bytes.
+
+    Args:
+        path: file to classify.
+        sample_bytes: number of leading bytes read.
+
+    Returns:
+        Format name, status and the reason for the decision.
+    """
     path = Path(path)
     with path.open("rb") as fh:
         head = fh.read(sample_bytes)

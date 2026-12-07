@@ -1,0 +1,80 @@
+site_name: geotoolkit
+site_description: Reproducible Python workflows for mineral exploration and resource geology.
+repo_url: https://github.com/herawantomy/geotoolkit
+repo_name: herawantomy/geotoolkit
+edit_uri: ""
+exclude_docs: |
+  requirements.txt
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            show_source: false
+            members_order: source
+            show_root_heading: true
+            filters: ["!^_"]
+            show_if_no_docstring: true   # list every name in __all__, documented or not
+
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Conventions: conventions.md
+  - User guide:
+      - drillhole_qc: drillhole_qc.md
+      - qaqc: qaqc.md
+      - geochem: geochem.md
+      - dsga: dsga.md
+      - estimation: estimation.md
+      - viewer3d: viewer3d.md
+      - mining_io: mining_io.md
+      - manuscript_pdf: manuscript_pdf.md
+      - figure_style: figure_style.md
+      - agents: agents.md
+  - API reference:
+      - drillhole_qc: api/drillhole_qc.md
+      - qaqc: api/qaqc.md
+      - geochem: api/geochem.md
+      - dsga: api/dsga.md
+      - estimation: api/estimation.md
+      - viewer3d: api/viewer3d.md
+      - mining_io: api/mining_io.md
+      - manuscript_pdf: api/manuscript_pdf.md
+      - figure_style: api/figure_style.md
+      - agents: api/agents.md
+  - Project:
+      - Versioning and stability: stability.md
+      - Changelog: https://github.com/herawantomy/geotoolkit/blob/main/CHANGELOG.md
+      - Contributing: https://github.com/herawantomy/geotoolkit/blob/main/CONTRIBUTING.md
+      - Security: https://github.com/herawantomy/geotoolkit/blob/main/SECURITY.md

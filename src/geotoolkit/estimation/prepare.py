@@ -4,6 +4,11 @@ Validation (:mod:`geotoolkit.drillhole_qc`) reports problems; this step decides 
 with them, and records every decision as an :class:`~geotoolkit.common.Issue` so the choice is auditable.
 The rules are deliberately conservative - a row is dropped rather than guessed - and the database itself
 must still be corrected at source.
+
+Errors: every decision is an issue; only tables that cannot be cleaned at all raise
+:class:`~geotoolkit.common.DataError` - a required column missing, or coordinates, depths, angles or grades
+stored as text (e.g. ``"<0.01"``; convert to ``-0.01`` first). Duplicate collar hole IDs keep the first row and
+are recorded as ``prepare_collar_duplicate_dropped``; zero-length intervals are dropped as ``from >= to``.
 """
 
 from __future__ import annotations
@@ -14,7 +19,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from geotoolkit.common import Issue
+from geotoolkit.common import Issue, require_columns, require_numeric
 
 
 @dataclass
@@ -34,7 +39,20 @@ def _issue(check: str, table: str, message: str, hole: str | None, severity: str
 
 
 def clean_collar(collar: pd.DataFrame, bounds: dict[str, float] | None = None) -> tuple[pd.DataFrame, list[Issue]]:
-    """Keep the first row of duplicated holes; drop collars without coordinates or outside ``bounds``."""
+    """Keep the first row of duplicated holes; drop collars without coordinates or outside ``bounds``.
+
+    Args:
+        collar: collar table with ``hole_id, x, y, z`` (m).
+        bounds: optional ``xmin, xmax, ymin, ymax`` (m); collars outside are dropped.
+
+    Returns:
+        The cleaned collar table and the list of decisions taken.
+
+    Raises:
+        DataError: a required column is missing or a coordinate column holds text.
+    """
+    require_columns(collar, ("hole_id", "x", "y", "z"), "collar")
+    require_numeric(collar, ("x", "y", "z", "max_depth"), "collar")
     issues: list[Issue] = []
     dup = collar.hole_id.duplicated(keep="first")
     issues += [_issue("collar_duplicate_dropped", "collar", "duplicate collar row dropped (first kept)", h)
@@ -53,7 +71,21 @@ def clean_collar(collar: pd.DataFrame, bounds: dict[str, float] | None = None) -
 
 
 def clean_survey(survey: pd.DataFrame, collar: pd.DataFrame) -> tuple[pd.DataFrame, list[Issue]]:
-    """Drop survey stations with invalid angles or deeper than the hole."""
+    """Drop survey stations with invalid angles or deeper than the hole.
+
+    Args:
+        survey: survey table with ``hole_id, depth`` (m), ``azimuth, dip`` (degrees).
+        collar: collar table with ``hole_id, max_depth`` (m).
+
+    Returns:
+        The cleaned survey table and the list of decisions taken.
+
+    Raises:
+        DataError: a required column is missing or a numeric column holds text.
+    """
+    require_columns(survey, ("hole_id", "depth", "azimuth", "dip"), "survey")
+    require_numeric(survey, ("depth", "azimuth", "dip"), "survey")
+    require_columns(collar, ("hole_id", "max_depth"), "collar")
     m = survey.merge(collar[["hole_id", "max_depth"]], on="hole_id", how="left")
     bad_angle = (m.azimuth < 0) | (m.azimuth > 360) | (m.dip < -90) | (m.dip > 90)
     too_deep = m.depth > m.max_depth + 1e-6
@@ -67,7 +99,24 @@ def clean_survey(survey: pd.DataFrame, collar: pd.DataFrame) -> tuple[pd.DataFra
 
 def clean_intervals(intervals: pd.DataFrame, collar: pd.DataFrame, table: str,
                     grade_cols: Iterable[str] = ()) -> tuple[pd.DataFrame, list[Issue]]:
-    """Drop orphan, inverted and overlapping intervals; clip to max depth; set negative grades to NaN."""
+    """Drop orphan, inverted and overlapping intervals; clip to max depth; set negative grades to NaN.
+
+    Args:
+        intervals: interval table with ``hole_id, from, to`` (m) and the grade columns.
+        collar: cleaned collar table with ``hole_id, max_depth`` (m).
+        table: table name used in the issues (e.g. ``"assay"``).
+        grade_cols: grade columns whose negative values (below-detection codes) become NaN.
+
+    Returns:
+        The cleaned interval table and the list of decisions taken.
+
+    Raises:
+        DataError: a required column is missing or a numeric column holds text.
+    """
+    grade_cols = list(grade_cols)
+    require_columns(intervals, ("hole_id", "from", "to", *grade_cols), table)
+    require_numeric(intervals, ("from", "to", *grade_cols), table)
+    require_columns(collar, ("hole_id", "max_depth"), "collar")
     issues: list[Issue] = []
     df = intervals.copy()
     orphan = ~df.hole_id.isin(collar.hole_id)
@@ -128,6 +177,15 @@ def assign_domain(intervals: pd.DataFrame, domains: pd.DataFrame, column: str,
     """Copy a domain/lithology code onto intervals from a second interval table, by interval midpoint.
 
     Intervals whose midpoint falls in no domain interval get ``NaN``.
+
+    Args:
+        intervals: interval table with ``hole_id, from, to`` (m).
+        domains: domain interval table with ``hole_id, from, to`` and the code column.
+        column: code column in ``domains``.
+        out_column: name of the column added to the intervals.
+
+    Returns:
+        Copy of ``intervals`` with the domain code in ``out_column``.
     """
     out = intervals.copy()
     out[out_column] = pd.Series([None] * len(out), index=out.index, dtype=object)
@@ -147,7 +205,22 @@ def assign_domain(intervals: pd.DataFrame, domains: pd.DataFrame, column: str,
 def prepare_inputs(collar: pd.DataFrame, survey: pd.DataFrame | None, assay: pd.DataFrame,
                    grade_cols: Iterable[str], domains: pd.DataFrame | None = None,
                    bounds: dict[str, float] | None = None) -> PreparedData:
-    """Apply all cleaning rules and return the tables with the list of decisions taken."""
+    """Apply all cleaning rules and return the tables with the list of decisions taken.
+
+    Args:
+        collar: collar table with ``hole_id, x, y, z, max_depth``.
+        survey: survey table, or ``None``.
+        assay: assay interval table with ``hole_id, from, to`` and the grade columns.
+        grade_cols: grade columns to clean.
+        domains: optional domain interval table.
+        bounds: optional ``xmin, xmax, ymin, ymax`` (m) for collars.
+
+    Returns:
+        The cleaned tables and every decision as an issue.
+
+    Raises:
+        DataError: a required column is missing or a numeric column holds text.
+    """
     grade_cols = list(grade_cols)
     c, issues = clean_collar(collar, bounds)
     s = None

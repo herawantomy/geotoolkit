@@ -24,7 +24,18 @@ class BuildResult:
 
 def render_manuscript(ms: Manuscript, out: str | Path, style: PageStyle | None = None,
                       base_dir: str | Path = ".", running_head: str | None = None) -> BuildResult:
-    """Compose and render an already parsed manuscript. Image paths are resolved against ``base_dir``."""
+    """Compose and render an already parsed manuscript. Image paths are resolved against ``base_dir``.
+
+    Args:
+        ms: parsed manuscript (see :func:`parse_markdown`).
+        out: output PDF path; parent folders are created.
+        style: page style; default :class:`PageStyle`.
+        base_dir: folder that relative image paths are resolved against.
+        running_head: running head text; default the shortened title.
+
+    Returns:
+        The PDF path, page count, figure and table numbering and warnings.
+    """
     style = style or PageStyle()
     pages = compose(ms, style, base_dir, running_head)
     path = render_pages(pages, out, style, {"Title": ms.title, "Author": ms.authors})
@@ -33,7 +44,21 @@ def render_manuscript(ms: Manuscript, out: str | Path, style: PageStyle | None =
 
 def build_pdf(markdown_path: str | Path, out: str | Path | None = None, *, columns: int = 2,
               running_head: str | None = None, style: PageStyle | None = None) -> BuildResult:
-    """Build a PDF from a Markdown manuscript file (default output: same name with ``.pdf``)."""
+    """Build a PDF from a Markdown manuscript file (default output: same name with ``.pdf``).
+
+    Args:
+        markdown_path: Markdown manuscript (UTF-8).
+        out: output PDF path, or ``None`` for the Markdown name with ``.pdf``.
+        columns: 1 or 2 text columns.
+        running_head: running head text; default the shortened title.
+        style: page style; ``columns`` overrides its column count.
+
+    Returns:
+        The PDF path, page count, figure and table numbering and warnings.
+
+    Raises:
+        ValueError: ``columns`` is not 1 or 2.
+    """
     markdown_path = Path(markdown_path)
     style = replace(style or PageStyle(), columns=columns)
     ms = parse_markdown(markdown_path.read_text(encoding="utf-8"))
@@ -50,6 +75,16 @@ def build_from_config(config_path: str | Path) -> BuildResult:
         output: build/manuscript.pdf
         columns: 2
         running_head: Synthetic grade-shell study
+
+    Args:
+        config_path: YAML configuration with ``manuscript`` and optional ``output``, ``columns``,
+            ``running_head``.
+
+    Returns:
+        The PDF path, page count, figure and table numbering and warnings.
+
+    Raises:
+        ConfigError: the configuration cannot be read, lacks ``manuscript``, or ``columns`` is not 1 or 2.
     """
     cfg = load_config(config_path, required=("manuscript",))
     columns = int(cfg.get("columns", 2))

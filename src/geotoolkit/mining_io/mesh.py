@@ -2,6 +2,10 @@
 
 :class:`Surface` is the in-memory form every surface reader returns (GOCAD TSurf, ASCII DXF 3DFACE / polyface
 meshes, OBJ): an ``(n, 3)`` float array of vertices and an ``(m, 3)`` integer array of 0-based triangle indices.
+
+Errors: :func:`read_obj` raises :class:`~geotoolkit.common.DataError` with the file name and line number for a
+vertex without three numeric coordinates, a face with fewer than three corners, a non-integer index or an index
+that points to a vertex that does not exist.
 """
 
 from __future__ import annotations
@@ -11,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+from geotoolkit.common import DataError
 
 
 @dataclass
@@ -33,14 +39,20 @@ class Surface:
 
     @property
     def n_vertices(self) -> int:
+        """Number of vertices."""
         return int(self.vertices.shape[0])
 
     @property
     def n_triangles(self) -> int:
+        """Number of triangles."""
         return int(self.triangles.shape[0])
 
     def bounds(self) -> dict[str, float]:
-        """Return ``{xmin, xmax, ymin, ymax, zmin, zmax}`` of the finite vertices."""
+        """Return ``{xmin, xmax, ymin, ymax, zmin, zmax}`` of the finite vertices.
+
+        Returns:
+            Mapping of the six bounds (NaN when no vertex is finite).
+        """
         v = self.vertices[np.isfinite(self.vertices).all(axis=1)]
         if v.size == 0:
             return {k: float("nan") for k in ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")}
@@ -48,7 +60,11 @@ class Surface:
         return {"xmin": lo[0], "xmax": hi[0], "ymin": lo[1], "ymax": hi[1], "zmin": lo[2], "zmax": hi[2]}
 
     def triangle_areas(self) -> np.ndarray:
-        """Area of every triangle (requires valid indices)."""
+        """Area of every triangle (requires valid indices).
+
+        Returns:
+            ``(m,)`` array of areas in square grid units (m2).
+        """
         a, b, c = (self.vertices[self.triangles[:, k]] for k in range(3))
         return 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
 
@@ -67,7 +83,16 @@ class Polyline:
 
 
 def merge_triangle_soup(corners: np.ndarray, name: str = "surface", decimals: int = 9) -> Surface:
-    """Build a :class:`Surface` from an ``(m, 3, 3)`` array of triangle corners, merging shared vertices."""
+    """Build a :class:`Surface` from an ``(m, 3, 3)`` array of triangle corners, merging shared vertices.
+
+    Args:
+        corners: triangle corners, ``(m, 3, 3)`` (triangle, corner, x/y/z).
+        name: name of the surface.
+        decimals: corners equal after rounding to this many decimals are merged.
+
+    Returns:
+        The surface with shared vertices.
+    """
     corners = np.asarray(corners, dtype=float).reshape(-1, 3, 3)
     if corners.size == 0:
         return Surface(np.empty((0, 3)), np.empty((0, 3), dtype=np.int64), name)
@@ -85,6 +110,14 @@ def write_obj(path: str | Path, surfaces: Surface | Sequence[Surface] = (),
     """Write surfaces (``f`` records) and polylines (``l`` records) to a Wavefront OBJ file.
 
     Each surface becomes an ``o`` object. Indices are 1-based and global, as the OBJ format requires.
+
+    Args:
+        path: output ``.obj`` file.
+        surfaces: one surface or a sequence of surfaces.
+        polylines: polylines written as ``l`` records.
+
+    Returns:
+        The path written.
     """
     path = Path(path)
     if isinstance(surfaces, Surface):
@@ -120,21 +153,42 @@ def read_obj(path: str | Path) -> list[Surface]:
 
     Polygons with more than three corners are fan-triangulated. Texture, normal and line records are ignored.
     Indices in the returned surfaces are local to each object.
+
+    Args:
+        path: ``.obj`` file to read.
+
+    Returns:
+        One surface per object that has faces.
+
+    Raises:
+        DataError: a vertex without three numeric coordinates, a face with fewer than three corners, a
+            non-integer index or an index to a vertex that does not exist (file name and line number given).
     """
+    path = Path(path)
     vertices: list[list[float]] = []
     objects: list[tuple[str, list[list[int]]]] = [("surface", [])]
-    for raw in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+    for n, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
         parts = raw.split()
         if not parts:
             continue
         key = parts[0]
-        if key == "v":
-            vertices.append([float(t) for t in parts[1:4]])
-        elif key in ("o", "g"):
-            objects.append((" ".join(parts[1:]) or "surface", []))
-        elif key == "f":
-            idx = [_obj_index(t, len(vertices)) for t in parts[1:]]
-            objects[-1][1].extend([idx[0], idx[k], idx[k + 1]] for k in range(1, len(idx) - 1))
+        try:
+            if key == "v":
+                if len(parts) < 4:
+                    raise ValueError("a vertex needs x, y and z")
+                vertices.append([float(t) for t in parts[1:4]])
+            elif key in ("o", "g"):
+                objects.append((" ".join(parts[1:]) or "surface", []))
+            elif key == "f":
+                if len(parts) < 4:
+                    raise ValueError("a face needs at least three corners")
+                idx = [_obj_index(t, len(vertices)) for t in parts[1:]]
+                bad = [i for i in idx if not 0 <= i < len(vertices)]
+                if bad:
+                    raise ValueError(f"face refers to vertex {bad[0] + 1} but only {len(vertices)} are defined")
+                objects[-1][1].extend([idx[0], idx[k], idx[k + 1]] for k in range(1, len(idx) - 1))
+        except ValueError as exc:
+            raise DataError(f"{path.name} line {n}: {exc}") from exc
     all_v = np.asarray(vertices, dtype=float).reshape(-1, 3)
     out = []
     for name, tris in objects:

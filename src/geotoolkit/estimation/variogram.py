@@ -3,6 +3,11 @@
 The semivariogram ``gamma(h) = 1/(2 N(h)) * sum (z(x) - z(x+h))^2`` is computed over all pairs of samples whose
 separation falls in each lag class. A direction (azimuth, dip) with an angular tolerance and an optional
 bandwidth restricts the pairs to one direction; without a direction the variogram is omnidirectional.
+
+Errors: :func:`experimental_variogram` raises :class:`ValueError` for a lag or lag count that is not positive
+and :class:`~geotoolkit.common.DataError` for mismatched coordinate / value arrays; fewer than two samples give
+a table with zero pairs. :func:`fit_spherical` raises :class:`~geotoolkit.common.DataError` when fewer than 3
+lags have enough pairs or when the variogram is zero at every lag (constant grades, zero variance).
 """
 
 from __future__ import annotations
@@ -12,6 +17,8 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import pandas as pd
 from scipy.optimize import curve_fit
+
+from geotoolkit.common import DataError
 
 from .desurvey import direction_vectors
 
@@ -38,17 +45,26 @@ def experimental_variogram(coords: np.ndarray, values: np.ndarray, lag: float, n
         values: ``(n,)`` grades; NaN samples are ignored.
         lag: lag spacing in metres; lag class ``k`` is centred on ``k * lag`` (k = 1..n_lags).
         n_lags: number of lag classes.
-        azimuth, dip: direction of a directional variogram (degrees, dip negative down); ``None`` for
+        azimuth: azimuth of a directional variogram in degrees clockwise from north; ``None`` for
             omnidirectional.
+        dip: dip of the direction in degrees, negative down; used only with ``azimuth``.
         tolerance: half-angle of the direction cone in degrees.
-        bandwidth: optional maximum distance of a pair vector from the direction axis.
+        bandwidth: optional maximum distance in metres of a pair vector from the direction axis.
         lag_tolerance: half-width of each lag class; default ``lag / 2``.
 
     Returns:
         DataFrame with ``lag`` (class centre), ``distance`` (mean pair distance), ``gamma`` and ``n_pairs``.
+
+    Raises:
+        ValueError: ``lag`` is not positive or ``n_lags`` is less than 1.
+        DataError: the number of coordinates and values differ.
     """
-    coords = np.asarray(coords, dtype=float)
-    values = np.asarray(values, dtype=float)
+    if lag <= 0 or n_lags < 1:
+        raise ValueError(f"lag must be positive and n_lags at least 1, got lag={lag}, n_lags={n_lags}")
+    coords = np.asarray(coords, dtype=float).reshape(-1, 3)
+    values = np.asarray(values, dtype=float).ravel()
+    if len(coords) != len(values):
+        raise DataError(f"got {len(coords)} coordinates but {len(values)} values")
     ok = ~np.isnan(values) & ~np.isnan(coords).any(axis=1)
     coords, values = coords[ok], values[ok]
     lag_tol = lag / 2.0 if lag_tolerance is None else lag_tolerance
@@ -71,7 +87,17 @@ def experimental_variogram(coords: np.ndarray, values: np.ndarray, lag: float, n
 
 
 def spherical(h: np.ndarray, nugget: float, psill: float, range_: float) -> np.ndarray:
-    """Spherical variogram model: ``nugget + psill * (1.5 h/a - 0.5 (h/a)^3)`` for ``h < a``, else the sill."""
+    """Spherical variogram model: ``nugget + psill * (1.5 h/a - 0.5 (h/a)^3)`` for ``h < a``, else the sill.
+
+    Args:
+        h: lag distances in metres.
+        nugget: nugget effect (grade units squared).
+        psill: partial sill of the spherical structure.
+        range_: range ``a`` in metres.
+
+    Returns:
+        Model semivariance at each lag (0 at ``h = 0``).
+    """
     h = np.asarray(h, dtype=float)
     r = np.clip(h / range_, 0.0, 1.0)
     g = nugget + psill * (1.5 * r - 0.5 * r**3)
@@ -97,9 +123,22 @@ class SphericalModel:
         return self.nugget / self.sill if self.sill > 0 else float("nan")
 
     def __call__(self, h: np.ndarray) -> np.ndarray:
+        """Evaluate the model.
+
+        Args:
+            h: lag distances in metres.
+
+        Returns:
+            Model semivariance at each lag.
+        """
         return spherical(h, self.nugget, self.psill, self.range)
 
     def to_dict(self) -> dict[str, float]:
+        """Model parameters as a mapping.
+
+        Returns:
+            ``nugget``, ``psill``, ``range`` (m) and ``sill``.
+        """
         return {**asdict(self), "sill": self.sill}
 
 
@@ -109,12 +148,25 @@ def fit_spherical(experimental: pd.DataFrame, *, nugget: float | None = None,
 
     Lags with fewer than ``min_pairs`` pairs are ignored. Give ``nugget`` to hold it fixed (e.g. from a downhole
     variogram); otherwise it is fitted between 0 and the sill.
+
+    Args:
+        experimental: experimental variogram from :func:`experimental_variogram`.
+        nugget: fixed nugget, or ``None`` to fit it.
+        min_pairs: lags with fewer pairs are ignored.
+
+    Returns:
+        The fitted model.
+
+    Raises:
+        DataError: fewer than 3 lags have ``min_pairs`` pairs, or the variogram is zero at every lag.
     """
     e = experimental.dropna(subset=["gamma", "distance"])
     e = e[e.n_pairs >= min_pairs]
     if len(e) < 3:
-        raise ValueError("need at least 3 lags with enough pairs to fit a model")
+        raise DataError(f"need at least 3 lags with {min_pairs} or more pairs to fit a model, got {len(e)}")
     h, g = e["distance"].to_numpy(float), e["gamma"].to_numpy(float)
+    if g.max() <= 0:
+        raise DataError("the variogram is zero at every lag (constant grades); no model can be fitted")
     sigma = 1.0 / np.sqrt(e["n_pairs"].to_numpy(float))
     gmax, hmax = float(g.max()), float(h.max())
     if nugget is None:

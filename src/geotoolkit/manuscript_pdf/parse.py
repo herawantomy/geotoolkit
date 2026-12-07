@@ -36,6 +36,14 @@ _KEYWORDS = re.compile(r"^\*{0,2}keywords?\s*(:\*{0,2}|\*{0,2}:)\s*(?P<text>.+)$
 
 @dataclass
 class Heading:
+    """A section heading.
+
+    Attributes:
+        level: Markdown level, 1-4 (number of ``#``).
+        text: heading text.
+        number: section number such as ``"2.1"``; empty when unnumbered.
+    """
+
     level: int
     text: str
     number: str = ""
@@ -43,16 +51,37 @@ class Heading:
 
 @dataclass
 class Paragraph:
+    """A body paragraph of plain text (cross-references resolved).
+
+    Attributes:
+        text: paragraph text.
+    """
+
     text: str
 
 
 @dataclass
 class BulletList:
+    """A bullet list.
+
+    Attributes:
+        items: plain text of each item.
+    """
+
     items: list[str]
 
 
 @dataclass
 class Figure:
+    """A figure block.
+
+    Attributes:
+        caption: caption text.
+        path: image path as written in the Markdown.
+        label: cross-reference label such as ``"fig:map"``.
+        number: figure number, assigned when parsing.
+    """
+
     caption: str
     path: str
     label: str
@@ -61,6 +90,16 @@ class Figure:
 
 @dataclass
 class Table:
+    """A pipe table.
+
+    Attributes:
+        header: header cells.
+        rows: body rows, each padded or cut to the header length.
+        caption: caption text.
+        label: cross-reference label such as ``"tbl:assays"``.
+        number: table number, assigned when parsing.
+    """
+
     header: list[str]
     rows: list[list[str]]
     caption: str = ""
@@ -86,10 +125,12 @@ class Manuscript:
 
     @property
     def figures(self) -> list[Figure]:
+        """Figure blocks in document order."""
         return [b for b in self.blocks if isinstance(b, Figure)]
 
     @property
     def tables(self) -> list[Table]:
+        """Table blocks in document order."""
         return [b for b in self.blocks if isinstance(b, Table)]
 
 
@@ -97,7 +138,14 @@ class Manuscript:
 
 
 def plain_text(text: str) -> str:
-    """Strip inline Markdown (bold, italics, code, links, escapes) and collapse whitespace."""
+    """Strip inline Markdown (bold, italics, code, links, escapes) and collapse whitespace.
+
+    Args:
+        text: Markdown text.
+
+    Returns:
+        Plain text on one line.
+    """
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)          # [text](url) -> text
     text = re.sub(r"(\*\*|__)(.+?)\1", r"\2", text)
     text = re.sub(r"(?<![\w*])([*_])(?!\s)(.+?)(?<!\s)\1(?![\w*])", r"\2", text)
@@ -120,7 +168,17 @@ def _is_separator(line: str) -> bool:
 
 
 def parse_table(lines: list[str]) -> Table:
-    """Parse pipe-table lines (header, separator, rows) into a :class:`Table`; short rows are padded."""
+    """Parse pipe-table lines (header, separator, rows) into a :class:`Table`; short rows are padded.
+
+    Args:
+        lines: table lines, header first and the ``|---|`` separator second.
+
+    Returns:
+        The table, without caption or number.
+
+    Raises:
+        ValueError: fewer than two lines, or the second line is not a separator row.
+    """
     if len(lines) < 2 or not _is_separator(lines[1]):
         raise ValueError("a pipe table needs a header row followed by a |---| separator row")
     header = [plain_text(c) for c in split_row(lines[0])]
@@ -254,7 +312,17 @@ def _number_floats(ms: Manuscript) -> None:
 
 def resolve_references(text: str, figure_numbers: dict[str, int], table_numbers: dict[str, int],
                        warnings: list[str] | None = None) -> str:
-    """Replace ``@fig:x`` / ``[@tbl:y]`` with ``Fig. N`` / ``Table N``; unknown labels become ``??``."""
+    """Replace ``@fig:x`` / ``[@tbl:y]`` with ``Fig. N`` / ``Table N``; unknown labels become ``??``.
+
+    Args:
+        text: text holding references.
+        figure_numbers: figure number per label.
+        table_numbers: table number per label.
+        warnings: list that unresolved references are appended to, or ``None``.
+
+    Returns:
+        The text with references replaced.
+    """
 
     def repl(m: re.Match) -> str:
         kind, label = (m.group("k1"), m.group("l1")) if m.group("k1") else (m.group("k2"), m.group("l2"))
@@ -288,7 +356,19 @@ def _resolve_all(ms: Manuscript) -> None:
 
 def parse_markdown(text: str) -> Manuscript:
     """Parse Markdown text into a :class:`Manuscript` with numbered headings, figures, tables and resolved
-    cross-references. Problems (unresolved references, duplicate labels, missing title) go to ``warnings``."""
+    cross-references.
+
+    Problems (unresolved references, duplicate labels, missing title) go to ``warnings``.
+
+    Args:
+        text: Markdown manuscript text.
+
+    Returns:
+        The parsed manuscript.
+
+    Raises:
+        ValueError: a pipe table has no separator row.
+    """
     ms = _parse_blocks(text.splitlines())
     if not ms.title:
         ms.warnings.append("no '# Title' line found")

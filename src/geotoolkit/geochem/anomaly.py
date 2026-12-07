@@ -7,6 +7,9 @@ Two common ways to set thresholds on one element:
   log-normal background model.
 
 :func:`classify` turns a threshold set into classes (0 = below the first threshold) for maps and tables.
+
+Errors: thresholds raise :class:`~geotoolkit.common.DataError` when there are no finite values, when any value
+is zero or negative (replace below-detection codes first) or, for ``mean_sd``, when fewer than two values exist.
 """
 
 from __future__ import annotations
@@ -19,6 +22,8 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+
+from geotoolkit.common import DataError
 
 from ._plot import finish_map, new_axes
 
@@ -45,22 +50,45 @@ class Thresholds:
     values: tuple[float, ...]
 
     def to_frame(self) -> pd.DataFrame:
+        """Thresholds as a table.
+
+        Returns:
+            One row per threshold with ``element``, ``unit``, ``method``, ``threshold`` (name) and ``value``.
+        """
         return pd.DataFrame({"element": self.element, "unit": self.unit, "method": self.method,
                              "threshold": list(self.names), "value": list(self.values)})
 
 
 def _positive(values: Sequence[float] | np.ndarray | pd.Series) -> np.ndarray:
-    v = np.asarray(values, dtype=float)
+    try:
+        v = np.asarray(values, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise DataError("threshold values must be numbers; convert text codes such as '<0.01' first") from exc
     v = v[np.isfinite(v)]
-    if v.size == 0 or (v <= 0).any():
-        raise ValueError("thresholds need positive values; replace below-detection codes first")
+    if v.size == 0:
+        raise DataError("no finite values to set thresholds on (the column is empty or all NaN)")
+    if (v <= 0).any():
+        raise DataError("thresholds need positive values; replace below-detection codes first")
     return v
 
 
 def percentile_thresholds(values: Sequence[float] | np.ndarray | pd.Series,
                           percentiles: Sequence[float] = (75, 90, 95, 98), element: str = "",
                           unit: str = "") -> Thresholds:
-    """Thresholds at the given percentiles of the (positive, finite) values."""
+    """Thresholds at the given percentiles of the (positive, finite) values.
+
+    Args:
+        values: concentrations (positive; NaN and infinite values are ignored).
+        percentiles: percentiles (0-100) to use, sorted increasing.
+        element: element name stored with the thresholds.
+        unit: reporting unit stored with the thresholds, e.g. ``"ppb"``.
+
+    Returns:
+        Thresholds named ``P75``, ``P90`` ... in the units of ``values``.
+
+    Raises:
+        DataError: the values are text, have no finite value, or include zero or negative values.
+    """
     v = _positive(values)
     pct = sorted(float(p) for p in percentiles)
     vals = tuple(float(t) for t in np.percentile(v, pct))
@@ -69,8 +97,23 @@ def percentile_thresholds(values: Sequence[float] | np.ndarray | pd.Series,
 
 def mean_sd_thresholds(values: Sequence[float] | np.ndarray | pd.Series, k: Sequence[float] = (1, 2, 3),
                        element: str = "", unit: str = "") -> Thresholds:
-    """Thresholds ``10 ** (mean + k * SD)`` of the log10 values (log-normal background model)."""
+    """Thresholds ``10 ** (mean + k * SD)`` of the log10 values (log-normal background model).
+
+    Args:
+        values: concentrations (positive; NaN and infinite values are ignored).
+        k: multiples of the log10 standard deviation, sorted increasing.
+        element: element name stored with the thresholds.
+        unit: reporting unit stored with the thresholds, e.g. ``"ppb"``.
+
+    Returns:
+        Thresholds named ``mean+1SD``, ``mean+2SD`` ... in the units of ``values``.
+
+    Raises:
+        DataError: the values are text, have fewer than two finite values, or include zero or negative values.
+    """
     logs = np.log10(_positive(values))
+    if logs.size < 2:
+        raise DataError("mean + k x SD thresholds need at least two values")
     mean, sd = float(logs.mean()), float(logs.std(ddof=1))
     ks = sorted(float(x) for x in k)
     vals = tuple(float(10 ** (mean + x * sd)) for x in ks)
@@ -78,7 +121,15 @@ def mean_sd_thresholds(values: Sequence[float] | np.ndarray | pd.Series, k: Sequ
 
 
 def classify(values: Sequence[float] | np.ndarray | pd.Series, thresholds: Thresholds) -> np.ndarray:
-    """Anomaly class per value: 0 below the first threshold, ``i`` at or above threshold ``i``; -1 for NaN."""
+    """Anomaly class per value: 0 below the first threshold, ``i`` at or above threshold ``i``; -1 for NaN.
+
+    Args:
+        values: concentrations, in the units of ``thresholds``.
+        thresholds: threshold set from :func:`percentile_thresholds` or :func:`mean_sd_thresholds`.
+
+    Returns:
+        Integer class per value.
+    """
     v = np.asarray(values, dtype=float)
     classes = np.searchsorted(np.asarray(thresholds.values), v, side="right")
     return np.where(np.isfinite(v), classes, -1).astype(int)
@@ -89,7 +140,14 @@ def _fmt(value: float) -> str:
 
 
 def class_labels(thresholds: Thresholds) -> list[str]:
-    """Legend label per class, with units, e.g. ``"< 12.3 ppb"``, ``"12.3 - 25 ppb (P90)"``, ``">= 80 ppb (P98)"``."""
+    """Legend label per class, with units, e.g. ``"< 12.3 ppb"``, ``"12.3 - 25 ppb (P90)"``, ``">= 80 ppb (P98)"``.
+
+    Args:
+        thresholds: threshold set.
+
+    Returns:
+        One label per class, ``len(thresholds.values) + 1`` labels.
+    """
     u = f" {thresholds.unit}" if thresholds.unit else ""
     vals, names = thresholds.values, thresholds.names
     labels = [f"< {_fmt(vals[0])}{u}"]
@@ -99,10 +157,25 @@ def class_labels(thresholds: Thresholds) -> list[str]:
     return labels
 
 
-def plot_anomaly_map(x: Sequence[float] | np.ndarray, y: Sequence[float] | np.ndarray,
-                     values: Sequence[float] | np.ndarray, thresholds: Thresholds, ax: Axes | None = None,
+def plot_anomaly_map(x: Sequence[float] | np.ndarray | pd.Series, y: Sequence[float] | np.ndarray | pd.Series,
+                     values: Sequence[float] | np.ndarray | pd.Series, thresholds: Thresholds, ax: Axes | None = None,
                      title: str | None = None) -> Figure:
-    """Classed anomaly map: symbol colour and size grow with the anomaly class; legend shows the class limits."""
+    """Classed anomaly map: symbol colour and size grow with the anomaly class; legend shows the class limits.
+
+    Args:
+        x: sample eastings (m).
+        y: sample northings (m).
+        values: concentrations, in the units of ``thresholds``.
+        thresholds: threshold set that defines the classes.
+        ax: axes to draw on; a new figure is created when ``None``.
+        title: map title; defaults to the element and threshold method.
+
+    Returns:
+        The figure holding the map.
+
+    Raises:
+        ValueError: there are more thresholds than class colours (at most five).
+    """
     if len(thresholds.values) > len(CLASS_COLOURS) - 1:
         raise ValueError(f"at most {len(CLASS_COLOURS) - 1} thresholds can be mapped")
     fig, ax = new_axes(ax)

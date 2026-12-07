@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
-from geotoolkit.common import load_config, resolve
+from geotoolkit.common import DataError, load_config, require_columns, require_numeric, require_rows, resolve
 
 from . import analysis, plots
 from .orientation import Line, Plane
@@ -40,7 +40,14 @@ class DSGASettings:
 
     @classmethod
     def from_config(cls, cfg: Mapping[str, Any]) -> DSGASettings:
-        """Build settings from a loaded YAML mapping (see ``examples/dsga/config.yaml``)."""
+        """Build settings from a loaded YAML mapping (see ``examples/dsga/config.yaml``).
+
+        Args:
+            cfg: loaded configuration mapping.
+
+        Returns:
+            The settings, with defaults for missing keys.
+        """
         st = cfg.get("structures", {}) or {}
         cell = cfg.get("decluster_cell", 25.0)
         return cls(grade=cfg.get("grade_column", "grade"), grade_unit=cfg.get("grade_unit", ""),
@@ -77,13 +84,27 @@ class DSGAResult:
         return out
 
     def figures(self) -> dict[str, Figure]:
+        """Stereonet and projection figures of the result.
+
+        Returns:
+            ``{"stereonet": Figure, "projections": Figure}``.
+        """
         st = self.settings
         return {"stereonet": plots.plot_stereonet(self.shape, st.planes, st.lines),
                 "projections": plots.plot_projections(self.composites, self.shape, self.threshold, st.grade,
                                                       st.grade_unit)}
 
     def write(self, folder: str | Path, figures: bool = True, dpi: int = 150) -> dict[str, Path]:
-        """Write ``summary.csv``, ``structure_comparison.csv``, ``high_grade_points.csv`` and figures."""
+        """Write ``summary.csv``, ``structure_comparison.csv``, ``high_grade_points.csv`` and figures.
+
+        Args:
+            folder: output folder; created if missing.
+            figures: also write ``stereonet.png`` and ``projections.png``.
+            dpi: resolution of the PNG figures.
+
+        Returns:
+            Mapping of output name to written path.
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         paths = {"summary": folder / "summary.csv", "comparison": folder / "structure_comparison.csv",
@@ -99,13 +120,30 @@ class DSGAResult:
 
 
 def run_dsga(composites: pd.DataFrame, settings: DSGASettings | None = None) -> DSGAResult:
-    """Run DSGA on composites with columns ``x``, ``y``, ``z`` and the grade column."""
+    """Run DSGA on composites with columns ``x``, ``y``, ``z`` and the grade column.
+
+    Args:
+        composites: composites table with ``x``, ``y``, ``z`` (m) and the grade column.
+        settings: run options; ``None`` uses the defaults of :class:`DSGASettings`.
+
+    Returns:
+        High-grade selection, weights, principal axes, bootstrap cones and structural comparison.
+
+    Raises:
+        DataError: missing columns, an empty table, text in the coordinate or grade columns (e.g. ``"<0.01"``),
+            no complete rows, fewer than four high-grade points or a degenerate high-grade cloud.
+    """
     st = settings or DSGASettings()
-    missing = [c for c in (*REQUIRED, st.grade) if c not in composites.columns]
-    if missing:
-        raise ValueError(f"composites are missing columns: {', '.join(missing)}")
+    require_columns(composites, (*REQUIRED, st.grade), "composites")
+    require_rows(composites, "composites")
+    require_numeric(composites, (*REQUIRED, st.grade), "composites")
     data = composites.dropna(subset=[*REQUIRED, st.grade])
+    if data.empty:
+        raise DataError(f"no composite has all of x, y, z and {st.grade!r}")
     hg, threshold = analysis.select_high_grade(data, st.grade, st.percentile)
+    if len(hg) < 4:
+        raise DataError(f"only {len(hg)} composites are at or above the P{st.percentile:g} grade threshold "
+                        f"({threshold:g}); DSGA needs at least 4 - lower high_grade_percentile or add data")
     xyz = hg[list(REQUIRED)].to_numpy(float)
     weights = (np.ones(len(xyz)) if st.decluster_cell is None
                else analysis.decluster_weights(xyz, st.decluster_cell, st.decluster_offsets))
@@ -118,7 +156,15 @@ def run_dsga(composites: pd.DataFrame, settings: DSGASettings | None = None) -> 
 
 
 def load_composites(path: str | Path, mapping: Mapping[str, str] | None = None) -> pd.DataFrame:
-    """Read composites from CSV and rename source columns to the standard names (``{standard: source}``)."""
+    """Read composites from CSV and rename source columns to the standard names (``{standard: source}``).
+
+    Args:
+        path: CSV file.
+        mapping: optional ``{standard: source}`` column names.
+
+    Returns:
+        The composites with standard column names.
+    """
     df = pd.read_csv(path)
     if mapping:
         df = df.rename(columns={src: std for std, src in mapping.items() if src in df.columns})
@@ -142,6 +188,12 @@ def run_from_config(config_path: str | Path) -> DSGAResult:
         structures:
           planes: {bedding: [135, 60]}            # [dip_direction, dip]
           lines: {fold_axis: [65, 30]}            # [trend, plunge]
+
+    Args:
+        config_path: path of the YAML configuration.
+
+    Returns:
+        The DSGA result (see :func:`run_dsga`).
     """
     cfg = load_config(config_path, required=("composites",))
     composites = load_composites(resolve(cfg, cfg["composites"]), cfg.get("columns"))

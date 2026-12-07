@@ -14,7 +14,7 @@ from typing import Any
 import pandas as pd
 from matplotlib.figure import Figure
 
-from geotoolkit.common import Issue, issues_to_frame, load_config, resolve
+from geotoolkit.common import DataError, Issue, issues_to_frame, load_config, require_rows, resolve
 
 from . import anomaly, maps, multivariate, prep
 
@@ -39,7 +39,17 @@ class GeochemSettings:
 
     @classmethod
     def from_config(cls, cfg: Mapping[str, Any]) -> GeochemSettings:
-        """Build settings from a loaded YAML mapping (see ``examples/geochem/config.yaml``)."""
+        """Build settings from a loaded YAML mapping (see ``examples/geochem/config.yaml``).
+
+        Args:
+            cfg: loaded configuration with at least ``elements``.
+
+        Returns:
+            The workflow settings.
+
+        Raises:
+            ValueError: ``anomaly.method`` is not ``"percentile"`` or ``"mean_sd"``.
+        """
         an = cfg.get("anomaly", {}) or {}
         mv = cfg.get("multivariate", {}) or {}
         elements = tuple(cfg["elements"])
@@ -71,11 +81,16 @@ class GeochemResult:
 
     @property
     def threshold_table(self) -> pd.DataFrame:
+        """Thresholds of every element in one table (see :meth:`Thresholds.to_frame`)."""
         frames = [t.to_frame() for t in self.thresholds.values()]
         return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
     def figures(self) -> dict[str, Figure]:
-        """Build every figure of the run (anomaly maps, ratio maps, RGB map and key, biplot)."""
+        """Build every figure of the run (anomaly maps, ratio maps, RGB map and key, biplot).
+
+        Returns:
+            Figure per name, e.g. ``anomaly_Au``, ``ratio_As_Cu``, ``pca_biplot``.
+        """
         s, cfg = self.samples, self.settings
         figs: dict[str, Figure] = {}
         for el, th in self.thresholds.items():
@@ -93,7 +108,16 @@ class GeochemResult:
         return figs
 
     def write(self, folder: str | Path, figures: bool = True, dpi: int = 150) -> dict[str, Path]:
-        """Write tables (CSV) and, optionally, figures (PNG) into ``folder``; return the paths."""
+        """Write tables (CSV) and, optionally, figures (PNG) into ``folder``; return the paths.
+
+        Args:
+            folder: output folder, created if needed.
+            figures: also write the figures.
+            dpi: resolution of the PNG files.
+
+        Returns:
+            Written path per table or figure name.
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         tables = {"samples_prepared": self.samples, "thresholds": self.threshold_table,
@@ -120,8 +144,24 @@ def _thresholds(values: pd.Series, el: str, cfg: GeochemSettings) -> anomaly.Thr
 
 
 def run_geochem(samples: pd.DataFrame, settings: GeochemSettings) -> GeochemResult:
-    """Run the full workflow on an in-memory sample table with columns ``x``, ``y`` and the elements."""
+    """Run the full workflow on an in-memory sample table with columns ``x``, ``y`` and the elements.
+
+    Problems in the element values (missing column, text such as ``"<0.01"``, a column with no values) are
+    returned as error issues and stop the run before thresholds. An empty sample table raises
+    :class:`~geotoolkit.common.DataError`.
+
+    Args:
+        samples: sample table with ``x``, ``y`` (m) and one column per element.
+        settings: workflow options.
+
+    Returns:
+        Prepared samples, thresholds, PCA, clustering and issues.
+
+    Raises:
+        DataError: the sample table is empty, or a threshold cannot be set.
+    """
     cfg = settings
+    require_rows(samples, "sample")
     issues = prep.audit_values(samples, cfg.elements, cfg.detection_limits)
     if any(i.severity == "error" for i in issues):
         return GeochemResult(samples.copy(), cfg, {}, None, None, issues)
@@ -147,13 +187,24 @@ def run_geochem(samples: pd.DataFrame, settings: GeochemSettings) -> GeochemResu
 
 
 def load_samples(path: str | Path, mapping: Mapping[str, str] | None = None) -> pd.DataFrame:
-    """Read a sample CSV and rename source columns to ``sample_id``/``x``/``y`` (``{standard: source}``)."""
+    """Read a sample CSV and rename source columns to ``sample_id``/``x``/``y`` (``{standard: source}``).
+
+    Args:
+        path: CSV file.
+        mapping: ``{standard_name: source_name}`` column mapping.
+
+    Returns:
+        The sample table with standard column names.
+
+    Raises:
+        DataError: the ``x`` or ``y`` column is missing after the mapping.
+    """
     df = pd.read_csv(path)
     if mapping:
         df = df.rename(columns={src: std for std, src in mapping.items() if src in df.columns})
     missing = [c for c in ("x", "y") if c not in df.columns]
     if missing:
-        raise ValueError(f"sample table {Path(path).name} is missing columns: {', '.join(missing)}")
+        raise DataError(f"sample table {Path(path).name} is missing columns: {', '.join(missing)}")
     return df
 
 
@@ -172,6 +223,16 @@ def run_from_config(config_path: str | Path) -> GeochemResult:
         ratios: [[As, Cu]]
         rgb: [Au, As, Zn]
         multivariate: {elements: [Au, Ag, As, Cu, Pb, Zn], n_clusters: 4, seed: 7}
+
+    Args:
+        config_path: YAML configuration file; the sample path is relative to it.
+
+    Returns:
+        Result of :func:`run_geochem`.
+
+    Raises:
+        ConfigError: the configuration file is missing, invalid or lacks a required key.
+        DataError: the sample table is invalid (see :func:`load_samples` and :func:`run_geochem`).
     """
     cfg = load_config(config_path, required=("samples", "elements"))
     samples = load_samples(resolve(cfg, cfg["samples"]), cfg.get("columns"))

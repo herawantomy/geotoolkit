@@ -13,3 +13,5 @@ htmlcov/
 example_data/
 *_report/
 examples/**/output/
+site/
+.mypy_cache/

@@ -13,6 +13,9 @@ Entity                    Result
 ========================  ==============================================================
 
 Every other entity type is counted in :attr:`DxfContent.skipped`. Binary DXF is rejected.
+
+Errors: binary DXF, lines that are not group-code pairs, non-numeric coordinates and polyface faces that point to
+missing vertices raise :class:`~geotoolkit.common.DataError` naming the file.
 """
 
 from __future__ import annotations
@@ -23,6 +26,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+
+from geotoolkit.common import DataError
 
 from .mesh import Polyline, Surface, merge_triangle_soup
 
@@ -49,7 +54,7 @@ def _pairs(text: str) -> list[tuple[int, str]]:
         try:
             out.append((int(code.strip()), value.strip()))
         except ValueError as exc:
-            raise ValueError(f"not an ASCII DXF group code: {code.strip()!r}") from exc
+            raise DataError(f"not an ASCII DXF group code: {code.strip()!r}") from exc
     return out
 
 
@@ -156,14 +161,30 @@ def read_dxf(path: str | Path, name: str | None = None) -> DxfContent:
     """Read polylines and faces from an ASCII DXF file.
 
     Faces from all ``3DFACE`` entities and polyface meshes are merged into one :class:`Surface` with shared
-    vertices. Raises ``ValueError`` for binary DXF or text that is not group-code pairs.
+    vertices.
+
+    Args:
+        path: ASCII ``.dxf`` file to read.
+        name: name of the merged surface; default the file stem.
+
+    Returns:
+        Polylines, the merged surface and counts of skipped entity types.
+
+    Raises:
+        DataError: binary DXF, text that is not group-code pairs, a non-numeric coordinate or a polyface face
+            that references a missing vertex.
     """
     path = Path(path)
     with path.open("rb") as fh:
         if fh.read(len(BINARY_SENTINEL)) == BINARY_SENTINEL:
-            raise ValueError(f"{path.name} is a binary DXF; only ASCII DXF is supported")
-    pairs = _entities_section(_pairs(path.read_text(encoding="utf-8", errors="replace")))
-    polylines, triangles, skipped = _collect(_split_entities(pairs))
+            raise DataError(f"{path.name} is a binary DXF; only ASCII DXF is supported")
+    try:
+        pairs = _entities_section(_pairs(path.read_text(encoding="utf-8", errors="replace")))
+        polylines, triangles, skipped = _collect(_split_entities(pairs))
+    except DataError as exc:
+        raise DataError(f"{path.name}: {exc}") from exc
+    except (ValueError, IndexError) as exc:
+        raise DataError(f"{path.name}: malformed DXF entity data ({exc})") from exc
     corners = np.stack(triangles) if triangles else np.empty((0, 3, 3))
     return DxfContent(polylines, merge_triangle_soup(corners, name or path.stem), dict(skipped))
 
@@ -206,6 +227,16 @@ def write_dxf(path: str | Path, polylines: Iterable[Polyline] = (), surface: Sur
 
     Polylines at a single elevation are written as ``LWPOLYLINE`` (if ``planar_as_lwpolyline``), others as
     3D ``POLYLINE``; triangles as ``3DFACE``.
+
+    Args:
+        path: output ``.dxf`` file.
+        polylines: polylines to write.
+        surface: optional surface whose triangles are written.
+        face_layer: layer of the ``3DFACE`` entities.
+        planar_as_lwpolyline: write single-elevation polylines as ``LWPOLYLINE``.
+
+    Returns:
+        The path written.
     """
     path = Path(path)
     out = ["0", "SECTION", "2", "ENTITIES"]

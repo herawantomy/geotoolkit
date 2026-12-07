@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal, cast
 
 import numpy as np
 from matplotlib.backends.backend_pdf import PdfPages
@@ -34,7 +35,11 @@ A4 = (595.28, 841.89)                 # points
 
 @dataclass
 class PageStyle:
-    """Page geometry and typography (all sizes in points)."""
+    """Page geometry and typography (all sizes in points).
+
+    Raises:
+        ValueError: ``columns`` is not 1 or 2.
+    """
 
     columns: int = 2
     width: float = A4[0]
@@ -65,10 +70,12 @@ class PageStyle:
 
     @property
     def text_width(self) -> float:
+        """Width between the left and right margins in points."""
         return self.width - self.margin_left - self.margin_right
 
     @property
     def column_width(self) -> float:
+        """Width of one text column in points."""
         return (self.text_width - (self.columns - 1) * self.gutter) / self.columns
 
 
@@ -110,6 +117,12 @@ Op = TextOp | RuleOp | ImageOp
 
 @dataclass
 class Page:
+    """One composed page.
+
+    Attributes:
+        ops: drawing operations (text, rules, images) in page coordinates (points from the top left).
+    """
+
     ops: list[Op] = field(default_factory=list)
 
 
@@ -125,13 +138,35 @@ class TextMeasure:
         self._cache: dict[tuple[str, str, str], float] = {}
 
     def width(self, text: str, size: float, weight: str = "normal", style: str = "normal") -> float:
+        """Width of ``text`` in points.
+
+        Args:
+            text: text to measure.
+            size: font size in points.
+            weight: font weight, e.g. ``"normal"`` or ``"bold"``.
+            style: font style, e.g. ``"normal"`` or ``"italic"``.
+
+        Returns:
+            Width in points.
+        """
         key = (text, weight, style)
         if key not in self._cache:
-            prop = FontProperties(family=self.family, weight=weight, style=style, size=100)
+            font_style = cast(Literal["normal", "italic", "oblique"], style)
+            prop = FontProperties(family=self.family, weight=weight, style=font_style, size=100)
             self._cache[key] = self._ttp.get_text_width_height_descent(text, prop, ismath=False)[0] / 100
         return self._cache[key] * size
 
     def space(self, size: float, weight: str = "normal", style: str = "normal") -> float:
+        """Width of a word space in points.
+
+        Args:
+            size: font size in points.
+            weight: font weight.
+            style: font style.
+
+        Returns:
+            Width in points.
+        """
         return self.width("x x", size, weight, style) - self.width("xx", size, weight, style)
 
     def _split_long(self, word: str, width: float, size: float, weight: str, style: str) -> list[str]:
@@ -145,7 +180,19 @@ class TextMeasure:
 
     def wrap(self, text: str, width: float, size: float, weight: str = "normal", style: str = "normal",
              first_indent: float = 0.0) -> list[str]:
-        """Greedy word wrap. The first line is ``first_indent`` points shorter (room for a bold prefix)."""
+        """Greedy word wrap. The first line is ``first_indent`` points shorter (room for a bold prefix).
+
+        Args:
+            text: text to wrap.
+            width: line width in points.
+            size: font size in points.
+            weight: font weight.
+            style: font style.
+            first_indent: points taken from the first line.
+
+        Returns:
+            The lines; words longer than a line are split.
+        """
         space = self.space(size, weight, style)
         lines: list[str] = []
         current, used = "", 0.0
@@ -457,8 +504,19 @@ def default_running_head(title: str, max_chars: int = 70) -> str:
 
 def compose(ms: Manuscript, style: PageStyle | None = None, base_dir: str | Path = ".",
             running_head: str | None = None) -> list[Page]:
-    """Lay out a manuscript into pages of drawing operations. Layout warnings are appended to
-    ``ms.warnings`` (e.g. missing images)."""
+    """Lay out a manuscript into pages of drawing operations.
+
+    Layout warnings are appended to ``ms.warnings`` (e.g. missing images).
+
+    Args:
+        ms: parsed manuscript.
+        style: page style; default :class:`PageStyle`.
+        base_dir: folder that relative image paths are resolved against.
+        running_head: running head text; default the shortened title.
+
+    Returns:
+        The composed pages.
+    """
     style = style or PageStyle()
     composer = _Composer(style, Path(base_dir), ms.warnings)
     composer.front_matter(ms)
@@ -479,7 +537,7 @@ def _draw(fig: MplFigure, op: Op, style: PageStyle) -> None:
         fig.add_artist(Line2D([op.x0 / W, op.x1 / W], [1 - op.y0 / H, 1 - op.y1 / H], lw=op.width,
                               color="black", transform=fig.transFigure))
     elif isinstance(op, ImageOp):
-        rect = [op.x / W, 1 - (op.y + op.h) / H, op.w / W, op.h / H]
+        rect = (op.x / W, 1 - (op.y + op.h) / H, op.w / W, op.h / H)
         ax = fig.add_axes(rect)
         ax.set_axis_off()
         if op.image is not None:
@@ -492,7 +550,17 @@ def _draw(fig: MplFigure, op: Op, style: PageStyle) -> None:
 
 def render_pages(pages: list[Page], out: str | Path, style: PageStyle | None = None,
                  metadata: dict[str, str] | None = None) -> Path:
-    """Draw composed pages into a multi-page PDF (no creation date, so rebuilds are reproducible)."""
+    """Draw composed pages into a multi-page PDF (no creation date, so rebuilds are reproducible).
+
+    Args:
+        pages: pages from :func:`compose`.
+        out: output PDF path; parent folders are created.
+        style: page style used to compose the pages.
+        metadata: PDF metadata such as ``Title`` and ``Author``.
+
+    Returns:
+        The PDF path.
+    """
     style = style or PageStyle()
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

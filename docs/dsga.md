@@ -102,6 +102,21 @@ res.write("dsga_report")
 Run one domain (one lode or one deposit) at a time; mixing shoots of different orientation gives an average
 that fits none of them.
 
+## Errors
+
+DSGA raises `geotoolkit.common.DataError` (a `ValueError` subclass) when the shape cannot be measured:
+
+| Bad input | Result |
+|---|---|
+| missing `x`, `y`, `z` or grade column; empty table | `DataError` naming the columns |
+| grade or coordinates stored as text (`"<0.01"`) | `DataError` naming the column and example values |
+| no row with all of `x`, `y`, `z` and a grade | `DataError` |
+| fewer than 4 composites at or above the grade percentile | `DataError` suggesting a lower `high_grade_percentile` |
+| all high-grade points at one position, or all on one line | `DataError`: the covariance is singular and the plane has no orientation |
+| NaN / infinite coordinates or weights | `DataError` |
+| all points in one plane (rank-2 covariance) | valid: a perfect sheet, Flinn k = 0 (`oblate`) |
+| a bootstrap resample that happens to be degenerate | skipped; the cones use the remaining resamples |
+
 ## Limits
 
 * One ellipsoid per run: a deposit with several shoots needs to be split (by domain, or by clustering the

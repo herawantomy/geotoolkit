@@ -19,7 +19,15 @@ def add_north_arrow(ax: Axes, xy: tuple[float, float] = (0.93, 0.86), length: fl
                     label: str = "N", color: str = "black") -> tuple[Annotation, Text]:
     """Draw a north arrow with its tip at ``xy`` (axes fraction) and the label just above the tip.
 
-    Returns the arrow (an :class:`~matplotlib.text.Annotation`) and the label text artist.
+    Args:
+        ax: map axes (grid north up).
+        xy: arrow tip position in axes fraction.
+        length: arrow length in axes fraction.
+        label: text above the tip.
+        color: arrow and label colour.
+
+    Returns:
+        The arrow (an :class:`~matplotlib.text.Annotation`) and the label text artist.
     """
     tip_x, tip_y = xy
     arrow = ax.annotate(
@@ -33,7 +41,18 @@ def add_north_arrow(ax: Axes, xy: tuple[float, float] = (0.93, 0.86), length: fl
 
 
 def nice_scale_length(span: float, fraction: float = 0.2) -> float:
-    """Return a round length (1, 2 or 5 x 10^n) close to ``fraction`` of a map span."""
+    """Return a round length (1, 2 or 5 x 10^n) close to ``fraction`` of a map span.
+
+    Args:
+        span: map span in data units (m).
+        fraction: target fraction of the span.
+
+    Returns:
+        The largest round length not above ``span * fraction`` (data units).
+
+    Raises:
+        ValueError: ``span`` is not positive.
+    """
     if span <= 0:
         raise ValueError("span must be positive")
     target = span * fraction
@@ -55,8 +74,19 @@ def add_scale_bar(ax: Axes, length: float | None = None, unit: str = "m", loc: s
                   color: str = "black") -> AnchoredSizeBar:
     """Add a scale bar to a map in projected units and return the artist.
 
-    ``length`` is in data units (metres for projected grids); when omitted a round length near one fifth of
-    the x extent is chosen. Lengths of 1000 m or more are labelled in km.
+    Args:
+        ax: map axes in projected coordinates.
+        length: bar length in data units (m for projected grids); when omitted a round length near one fifth of
+            the x extent is chosen. Lengths of 1000 m or more are labelled in km.
+        unit: unit shown in the label.
+        loc: ``"upper right"``, ``"upper left"``, ``"lower left"`` or ``"lower right"``.
+        color: bar and label colour.
+
+    Returns:
+        The scale-bar artist added to ``ax``.
+
+    Raises:
+        ValueError: ``loc`` is not one of the four corners.
     """
     if loc not in _LOCATIONS:
         raise ValueError(f"loc must be one of {_LOCATIONS}, got {loc!r}")

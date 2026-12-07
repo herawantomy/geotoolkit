@@ -52,7 +52,14 @@ class SyntheticDataset:
     crm: pd.DataFrame
 
     def write(self, folder: str | Path) -> dict[str, Path]:
-        """Write every table as CSV into ``folder`` and return the paths."""
+        """Write every table as CSV into ``folder`` and return the paths.
+
+        Args:
+            folder: output folder; created if missing.
+
+        Returns:
+            Mapping of table name (``collar``, ``survey``, ``assay``, ``lithology``, ``qaqc``, ``crm``) to CSV path.
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         paths = {}
@@ -68,7 +75,14 @@ def _hole_ids(n: int) -> list[str]:
 
 
 def make_dataset(seed: int = SEED) -> SyntheticDataset:
-    """Build the synthetic dataset (identical for the same seed)."""
+    """Build the synthetic dataset (identical for the same seed).
+
+    Args:
+        seed: random seed; the default reproduces the documented planted errors.
+
+    Returns:
+        The synthetic tables (local grid coordinates in m, depths in m, Au in g/t, Cu in %).
+    """
     rng = np.random.default_rng(seed)
     holes = _hole_ids(N_HOLES)
 
@@ -91,7 +105,8 @@ def make_dataset(seed: int = SEED) -> SyntheticDataset:
     survey = pd.DataFrame(srows)
 
     # --- 1 m-scale assay intervals (2 m) with a mineralised zone around 60-80 m
-    arows, lrows = [], []
+    arows: list[dict[str, object]] = []
+    lrows: list[dict[str, object]] = []
     for h, d in zip(holes, collar.max_depth, strict=True):
         for frm in np.arange(0, d, 2.0):
             to = min(frm + 2.0, d)

@@ -3,6 +3,9 @@
 IDW is used here as a transparent *baseline*: it checks data, compositing and validation plots, and gives a
 reference to compare a kriged model against. It is not a substitute for a properly designed estimate
 (domain boundaries, kriging neighbourhood optimisation, change of support).
+
+Errors: :class:`~geotoolkit.common.DataError` when there are no points / samples with coordinates and grade,
+for missing columns or text grades, and for a block size or search radius that is not positive.
 """
 
 from __future__ import annotations
@@ -12,6 +15,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
+
+from geotoolkit.common import DataError, require_columns, require_numeric
 
 
 @dataclass(frozen=True)
@@ -30,26 +35,51 @@ class BlockGrid:
 
     @property
     def n_blocks(self) -> int:
+        """Total number of blocks (``nx * ny * nz``)."""
         return self.nx * self.ny * self.nz
 
     @property
     def block_volume(self) -> float:
+        """Volume of one block in cubic metres."""
         return self.dx * self.dy * self.dz
 
     @classmethod
     def from_points(cls, x: np.ndarray, y: np.ndarray, z: np.ndarray,
                     block_size: tuple[float, float, float], padding: float = 0.0) -> BlockGrid:
-        """Smallest grid (aligned to whole multiples of the block size) covering the points plus ``padding``."""
+        """Smallest grid (aligned to whole multiples of the block size) covering the points plus ``padding``.
+
+        Args:
+            x: easting of the points in metres.
+            y: northing of the points in metres.
+            z: elevation of the points in metres.
+            block_size: block size ``(dx, dy, dz)`` in metres.
+            padding: margin in metres added around the points on every side.
+
+        Returns:
+            The covering block grid.
+
+        Raises:
+            DataError: a block size is not positive, or no point has finite x, y and z.
+        """
         dx, dy, dz = block_size
+        if min(dx, dy, dz) <= 0:
+            raise DataError(f"block size must be positive, got {tuple(block_size)}")
+        pts = [np.asarray(v, dtype=float) for v in (x, y, z)]
+        if any(not np.isfinite(v).any() for v in pts):
+            raise DataError("no points with finite x, y and z to build a block grid around")
         lo = [float(np.floor((np.nanmin(v) - padding) / d) * d) for v, d in ((x, dx), (y, dy), (z, dz))]
         hi = [float(np.ceil((np.nanmax(v) + padding) / d) * d) for v, d in ((x, dx), (y, dy), (z, dz))]
         n = [max(int(round((h - lw) / d)), 1) for lw, h, d in zip(lo, hi, block_size, strict=True)]
         return cls(lo[0], lo[1], lo[2], float(dx), float(dy), float(dz), n[0], n[1], n[2])
 
     def centres(self) -> pd.DataFrame:
-        """Block centres as a DataFrame with ``i, j, k, x, y, z`` (x fastest)."""
-        k, j, i = np.meshgrid(np.arange(self.nz), np.arange(self.ny), np.arange(self.nx), indexing="ij")
-        i, j, k = i.ravel(), j.ravel(), k.ravel()
+        """Block centres as a DataFrame with ``i, j, k, x, y, z`` (x fastest).
+
+        Returns:
+            One row per block: integer indices ``i, j, k`` and centre coordinates ``x, y, z`` in metres.
+        """
+        gk, gj, gi = np.meshgrid(np.arange(self.nz), np.arange(self.ny), np.arange(self.nx), indexing="ij")
+        i, j, k = gi.ravel(), gj.ravel(), gk.ravel()
         return pd.DataFrame({"i": i, "j": j, "k": k, "x": self.xmin + (i + 0.5) * self.dx,
                              "y": self.ymin + (j + 0.5) * self.dy, "z": self.zmin + (k + 0.5) * self.dz})
 
@@ -72,9 +102,23 @@ def idw_estimate(samples: pd.DataFrame, blocks: pd.DataFrame, grade: str, *, pow
 
     Returns:
         ``blocks`` with the estimated grade, ``n_samples`` and ``mean_distance`` (anisotropic, 0-1) added.
+
+    Raises:
+        DataError: a required column is missing or holds text, no sample has coordinates and grade, or the
+            search radii are not three positive numbers.
+        ValueError: ``max_samples`` is less than 1.
     """
+    require_columns(samples, ("x", "y", "z", grade), "samples")
+    require_numeric(samples, ("x", "y", "z", grade), "samples")
+    require_columns(blocks, ("x", "y", "z"), "blocks")
     s = samples.dropna(subset=["x", "y", "z", grade])
+    if s.empty:
+        raise DataError(f"no samples with x, y, z and {grade!r} to estimate from")
     scale = np.asarray(search, dtype=float)
+    if scale.shape != (3,) or (scale <= 0).any():
+        raise DataError(f"search radii must be three positive numbers, got {tuple(search)}")
+    if max_samples < 1:
+        raise ValueError("max_samples must be at least 1")
     tree = cKDTree(s[["x", "y", "z"]].to_numpy(float) / scale)
     pts = blocks[["x", "y", "z"]].to_numpy(float) / scale
     k = min(max_samples, len(s))

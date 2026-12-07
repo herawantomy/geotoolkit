@@ -40,7 +40,14 @@ class Issue:
 
 
 def issues_to_frame(issues: Iterable[Issue]) -> pd.DataFrame:
-    """Return issues as a tidy DataFrame (one row per issue, details flattened to text)."""
+    """Return issues as a tidy DataFrame (one row per issue, details flattened to text).
+
+    Args:
+        issues: issue records from one or more checks.
+
+    Returns:
+        DataFrame with columns ``severity``, ``check``, ``table``, ``hole_id``, ``message`` and ``details``.
+    """
     rows = []
     for issue in issues:
         row = asdict(issue)
@@ -51,7 +58,14 @@ def issues_to_frame(issues: Iterable[Issue]) -> pd.DataFrame:
 
 
 def summarise(issues: Iterable[Issue]) -> pd.DataFrame:
-    """Count issues per check and severity, most serious first."""
+    """Count issues per check and severity, most serious first.
+
+    Args:
+        issues: issue records from one or more checks.
+
+    Returns:
+        DataFrame with columns ``severity``, ``check`` and ``count``, sorted errors first, then by count.
+    """
     frame = issues_to_frame(issues)
     if frame.empty:
         return pd.DataFrame(columns=["severity", "check", "count"])

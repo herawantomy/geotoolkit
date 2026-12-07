@@ -29,6 +29,29 @@ def build_viewer(collar: pd.DataFrame, survey: pd.DataFrame | None, intervals: p
 
     Layer (legend) names: ``Drillhole traces``, ``Intervals (<field>)``, ``Collars``,
     ``Blocks (<field> >= <cut-off>)`` and ``Surface``.
+
+    Args:
+        collar: collar table with ``hole_id``, ``x``, ``y``, ``z`` (m) and ``max_depth`` (m).
+        survey: downhole survey table (depth in m, azimuth and dip in degrees), or ``None``.
+        intervals: interval table with ``hole_id``, ``from``, ``to`` (m) and ``color_field``, or ``None``.
+        color_field: column that colours intervals and blocks (e.g. Au in g/t).
+        blocks: block table with ``x``, ``y``, ``z`` (m, block centres) and ``color_field``, or ``None``.
+        cutoff: draw only blocks with ``color_field`` at or above this value.
+        block_style: ``"points"`` or ``"cubes"``.
+        block_size: block dimensions ``(dx, dy, dz)`` in metres; needed for cubes.
+        surface: grid points ``x``, ``y``, ``z`` (m) of a surface, or ``None``.
+        surface_opacity: surface opacity, 0-1.
+        title: figure title.
+        colorscale: plotly colour scale name.
+        color_range: ``(min, max)`` of the colour axis; default from the 2nd-98th percentiles of the data.
+        collar_labels: label collars with the hole ID.
+        vertical_exaggeration: factor applied to the vertical axis (1 = true scale).
+
+    Returns:
+        A plotly ``Figure``.
+
+    Raises:
+        ValueError: ``block_style`` is ``"cubes"`` without ``block_size``, or is not ``"points"`` or ``"cubes"``.
     """
     traces = [scene.trace_lines(collar, survey)]
     if intervals is not None:
@@ -64,8 +87,11 @@ def _clean(collar: pd.DataFrame, survey: pd.DataFrame | None, intervals: pd.Data
     return collar, survey, intervals
 
 
-def build_viewer_from_config(config_path: str | Path, output: str | Path | None = None) -> Path:
+def build_viewer_from_config(config_path: str | Path, output: str | Path | None = None,
+                             div_id: str = scene.DEFAULT_DIV_ID) -> Path:
     """Build the viewer described by a YAML config and write it; returns the HTML path.
+
+    ``div_id`` (default ``geotoolkit-viewer``) is the fixed id of the plot element, so rebuilds are identical.
 
     Example (see ``examples/viewer3d/config.yaml``)::
 
@@ -76,6 +102,14 @@ def build_viewer_from_config(config_path: str | Path, output: str | Path | None 
         blocks: {path: data/blocks.csv, style: points}
         surface: {path: data/topography.csv, opacity: 0.4}
         output: output/viewer.html
+
+    Args:
+        config_path: path of the YAML configuration.
+        output: output HTML path; default the ``output`` key of the config (or ``viewer.html``).
+        div_id: id of the plot ``<div>``.
+
+    Returns:
+        Path of the written HTML file.
     """
     cfg = load_config(config_path, required=("tables", "color_field"))
     cols = cfg.get("columns", {}) or {}
@@ -101,4 +135,4 @@ def build_viewer_from_config(config_path: str | Path, output: str | Path | None 
                        collar_labels=bool(cfg.get("collar_labels", True)),
                        vertical_exaggeration=float(cfg.get("vertical_exaggeration", 1.0)))
     out = Path(output) if output is not None else resolve(cfg, cfg.get("output", "viewer.html"))
-    return scene.write_html(fig, out)
+    return scene.write_html(fig, out, div_id=div_id)

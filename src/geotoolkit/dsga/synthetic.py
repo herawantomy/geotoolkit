@@ -31,7 +31,8 @@ class ShootGeometry:
     """Known geometry of the synthetic ore shoot.
 
     Attributes:
-        dip_direction, dip: orientation of the host plane (degrees).
+        dip_direction: dip direction of the host plane (degrees).
+        dip: dip of the host plane (degrees).
         plunge: plunge of the shoot axis within the host plane (degrees, at most ``dip``).
         side: which of the two lines in the plane with that plunge (see :func:`line_in_plane`).
         semi_axes: ``(a, b, c)`` semi-axis lengths in metres, ``a >= b >= c``.
@@ -47,6 +48,7 @@ class ShootGeometry:
 
     @property
     def plane(self) -> tuple[float, float]:
+        """Host plane ``(dip_direction, dip)`` in degrees."""
         return self.dip_direction, self.dip
 
     @property
@@ -64,10 +66,18 @@ class ShootGeometry:
 
     @property
     def intermediate_axis(self) -> Line:
+        """``(trend, plunge)`` of the intermediate axis (``b``)."""
         return vector_to_line(self.axes[:, 1])
 
     def radius(self, xyz: np.ndarray) -> np.ndarray:
-        """Ellipsoidal radius: 1 on the shoot surface, 0 at its centre."""
+        """Ellipsoidal radius: 1 on the shoot surface, 0 at its centre.
+
+        Args:
+            xyz: ``(n, 3)`` array of coordinates (m).
+
+        Returns:
+            Array of ``n`` dimensionless radii.
+        """
         local = (np.asarray(xyz, float) - np.asarray(self.centre)) @ self.axes
         return np.sqrt(((local / np.asarray(self.semi_axes)) ** 2).sum(axis=1))
 
@@ -80,7 +90,15 @@ class ShootDataset:
     geometry: ShootGeometry = field(default_factory=ShootGeometry)
 
     def write(self, folder: str | Path, name: str = "composites.csv") -> Path:
-        """Write the composites as CSV into ``folder`` and return its path."""
+        """Write the composites as CSV into ``folder`` and return its path.
+
+        Args:
+            folder: output folder; created if missing.
+            name: file name of the CSV.
+
+        Returns:
+            Path of the written CSV.
+        """
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / name
@@ -99,8 +117,8 @@ def _collar_grid(geom: ShootGeometry, hole: np.ndarray, spacing: float, reach: f
     x0, y0 = cx - t0 * hole[0], cy - t0 * hole[1]
     step = spacing / 2.0 if infill else spacing
     n = int(round(reach / step))
-    i, j = np.meshgrid(np.arange(-n, n + 1), np.arange(-n, n + 1))
-    i, j = i.ravel(), j.ravel()
+    gi, gj = np.meshgrid(np.arange(-n, n + 1), np.arange(-n, n + 1))
+    i, j = gi.ravel(), gj.ravel()
     if infill:
         odd = (i % 2 != 0) | (j % 2 != 0)
         i, j = i[odd], j[odd]
@@ -126,12 +144,16 @@ def make_ore_shoot(geometry: ShootGeometry | None = None, spacing: float = 25.0,
         geometry: shoot geometry; the default is a host plane 60 -> 135 with a shoot plunging 30 within it.
         spacing: collar spacing of the regular pattern (m); infill holes are drilled at half this spacing.
         composite: composite length (m).
-        hole_trend: drilling azimuth; default is opposite to the dip direction (holes cut the plane steeply).
+        hole_trend: drilling azimuth (degrees); default is opposite to the dip direction (holes cut the plane
+            steeply).
         hole_plunge: hole inclination below horizontal (degrees).
         infill: add half-spacing infill over the up-plunge third of the shoot (creates clustering).
         window: keep composites within this ellipsoidal radius of the shoot (the "drilled block").
         nugget_fraction: share of background composites given an isolated high grade.
         seed: random seed.
+
+    Returns:
+        The composites (``hole_id, from, to, x, y, z, grade``; grade in g/t) and the geometry used.
     """
     geom = geometry or ShootGeometry()
     rng = np.random.default_rng(seed)

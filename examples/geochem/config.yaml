@@ -1,0 +1,25 @@
+# Surface geochemistry of the synthetic soil survey (examples/geochem/samples.csv, local grid).
+# Regenerate the data with: geotoolkit geochem-example --out examples/geochem
+# Paths are relative to this file. Map your own column names under `columns` ({standard: yours}).
+samples: samples.csv
+columns: {}                     # e.g. {sample_id: SAMPLE, x: EAST, y: NORTH}
+
+elements: [Au, Ag, As, Cu, Pb, Zn]
+units: {Au: ppb, Ag: ppm, As: ppm, Cu: ppm, Pb: ppm, Zn: ppm}
+detection_limits: {Au: 2, Ag: 0.05, As: 2, Cu: 1, Pb: 2, Zn: 2}
+below_detection_factor: 0.5     # below-detection results (coded -DL) become 0.5 x DL
+
+anomaly:
+  elements: [Au, As, Ag]
+  method: percentile            # percentile | mean_sd
+  percentiles: [75, 90, 95, 98]
+  k: [1, 2, 3]                  # used when method is mean_sd (mean + k SD of log10 values)
+
+ratios:
+  - [As, Cu]
+rgb: [Au, As, Zn]               # red, green, blue
+
+multivariate:
+  elements: [Au, Ag, As, Cu, Pb, Zn]   # clr -> PCA -> k-means
+  n_clusters: 4
+  seed: 7

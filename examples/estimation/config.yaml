@@ -1,0 +1,47 @@
+# Estimation-support run on the synthetic example dataset (examples/data).
+# Paths are relative to this file. Map your own column names under `columns` ({standard: yours}).
+tables:
+  collar: ../data/collar.csv
+  survey: ../data/survey.csv
+  assay: ../data/assay.csv
+  lithology: ../data/lithology.csv
+
+columns: {}            # e.g. assay: {hole_id: HOLEID, from: FROM_M, to: TO_M}
+
+bounds: {xmin: 1000, xmax: 3000, ymin: 5000, ymax: 7000}   # collars outside are excluded
+grade: Au                                                    # g/t
+
+domain:                 # composites restart at every change of this code
+  table: lithology
+  column: lith
+
+composite:
+  length: 5.0           # m
+  min_length: 2.5       # residuals shorter than this are handled by `residual`
+  residual: merge       # merge | drop | keep
+
+topcut:
+  percentile: 99        # or: max_metal_loss_pct: 5
+  # candidates: [3, 4, 5, 6]   # optional caps for the top-cut table (default: percentiles)
+
+variogram:              # omnidirectional unless azimuth is given
+  lag: 10.0
+  n_lags: 7             # keep within the first structure; longer lags show the hole effect of the zone
+  azimuth: null
+  dip: 0.0
+  tolerance: 22.5
+  bandwidth: null
+
+block_model:
+  block_size: [25.0, 25.0, 10.0]
+  padding: 25.0
+  power: 2.0
+  search: [150.0, 150.0, 30.0]     # search radii along x, y, z (m)
+  max_samples: 16
+  min_samples: 3
+
+validation:
+  decluster_cell: 100.0
+  swath_width: {x: 200.0, y: 250.0, z: 20.0}   # x, y: one drill line per swath
+  density: 2.7                     # t/m3 (or the name of a density column in the blocks)
+  cutoffs: [0.0, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0]

@@ -1,0 +1,23 @@
+# Deposit-scale structural-grade analysis of the synthetic ore shoot (examples/dsga/composites.csv).
+# The shoot was built in a host plane dipping 60 towards 135 with an axis plunging 30 towards ~064.
+# Regenerate the data with: geotoolkit dsga-example --out examples/dsga
+# Paths are relative to this file. Map your own column names under `columns` ({standard: yours}).
+composites: composites.csv
+columns: {}                     # e.g. {x: EAST, y: NORTH, z: RL}
+grade_column: grade
+grade_unit: g/t
+
+high_grade_percentile: 90       # high grade = composites at or above this percentile
+decluster_cell: 25              # m (about the nominal drill spacing); [dx, dy, dz] or null
+decluster_offsets: 4            # average weights over 4 shifted grid origins
+bootstrap: 200                  # resamples for the 95 % confidence cones
+seed: 7
+
+structures:                     # measured structures to compare with the grade geometry
+  planes:                       # name: [dip_direction, dip]
+    bedding_S0: [135, 60]
+    cleavage_S1: [160, 80]
+    late_fault: [250, 70]
+  lines:                        # name: [trend, plunge]
+    F1_fold_axis: [65, 30]
+    stretching_lineation: [150, 55]

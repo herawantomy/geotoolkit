@@ -1,0 +1,32 @@
+# Assay QA/QC of the synthetic example dataset (examples/data).
+# Paths are relative to this file. Map your own column names under `columns` ({standard: yours}).
+tables:
+  qaqc: ../data/qaqc.csv          # inserted control samples: batch, qc_type, qc_name, sample_id, parent_id, elements
+  standards: ../data/crm.csv      # certified values: qc_name, element, certified, sd
+  assay: ../data/assay.csv        # routine samples: sample_id, batch, elements (originals of duplicates)
+
+columns: {}            # e.g. qaqc: {batch: JOB_NO, qc_type: QC_CATEGORY, qc_name: STANDARD_ID, sample_id: SAMPLE}
+
+elements: [Au, Cu]
+detection_limits: {Au: 0.005, Cu: 0.001}      # g/t and %, same units as the assay values
+
+qc_types: {crm: CRM, blank: BLANK}            # values of the qc_type column
+
+crm:
+  warning_sd: 2              # |z| above -> warning
+  fail_sd: 3                 # |z| above -> fail
+  consecutive_warnings: 2    # this many warnings in a row on the same side -> fail (0 = off)
+  bias_limit_pct: 5          # |mean bias| above, over all results of a CRM -> warning
+
+blanks:
+  fail_multiple: 5           # value above 5 x detection limit -> fail
+  warn_multiple: 3           # value above 3 x detection limit -> warning
+
+duplicates:
+  metric: hard               # hard (half absolute relative difference) or rd (relative difference)
+  min_mean_dl_multiple: 10   # pairs with mean below 10 x DL are not assessed
+  pair_severity: error       # a failed pair fails its batch; use warning to only report it
+  types:                     # qc_type value -> precision limit (%) and minimum pass rate (%)
+    FDUP: {limit_pct: 20, min_pass_rate: 90}
+    CDUP: {limit_pct: 10, min_pass_rate: 90}
+    PDUP: {limit_pct: 10, min_pass_rate: 90}

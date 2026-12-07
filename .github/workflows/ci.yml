@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: python -m pip install -e ".[all,dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Test
+        run: pytest --cov=geotoolkit --cov-report=term-missing
+      - name: Quick start runs
+        run: |
+          geotoolkit example-data --out example_data
+          geotoolkit drillhole-qc examples/drillhole_qc/config.yaml --out qc_report
+          geotoolkit qaqc examples/qaqc/config.yaml --out qaqc_report
+          geotoolkit geochem examples/geochem/config.yaml --out geochem_report
+          geotoolkit dsga examples/dsga/config.yaml --out dsga_report
+          geotoolkit estimation examples/estimation/config.yaml --out estimation_report
+          geotoolkit viewer3d examples/viewer3d/config.yaml --out viewer_report/viewer.html
+          geotoolkit agents init --target agents_report --yes
+          geotoolkit mining-io samples --out mining_io_report
+          geotoolkit manuscript-pdf examples/manuscript_pdf/config.yaml
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - run: python -m build

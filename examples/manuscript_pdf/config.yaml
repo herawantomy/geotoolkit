@@ -1,0 +1,6 @@
+# Build the example manuscript. Paths are relative to this file.
+# First generate the figures:  python examples/manuscript_pdf/make_figures.py
+manuscript: manuscript.md
+output: build/manuscript.pdf
+columns: 2                      # 1 or 2
+running_head: Anisotropy of a synthetic grade field

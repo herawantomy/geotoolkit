@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "geotoolkit: reproducible workflows for mineral exploration and resource geology"
+authors:
+  - name: "geotoolkit contributors"
+version: 0.1.0
+date-released: 2026-12-07
+license: MIT
+repository-code: "https://github.com/herawantomy/geotoolkit"
+keywords: [geology, mining, drillhole, QAQC, geochemistry, resource estimation]

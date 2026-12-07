@@ -1,0 +1,28 @@
+# 3D viewer of the synthetic example dataset. Paths are relative to this file.
+# Build:  geotoolkit viewer3d examples/viewer3d/config.yaml   (or build_viewer_from_config in Python)
+title: Synthetic drilling programme - Au
+tables:
+  collar: ../data/collar.csv
+  survey: ../data/survey.csv
+  intervals: ../data/assay.csv      # any interval table with the colour field
+columns: {}                         # e.g. collar: {hole_id: HOLEID, x: EAST, y: NORTH, z: RL, max_depth: DEPTH}
+
+clean: true                         # drop rows that cannot be drawn (duplicates, overlaps, bad stations)
+bounds: {xmin: 1000, xmax: 3000, ymin: 5000, ymax: 7000}
+
+color_field: Au
+color_range: [0.0, 2.0]             # omit for a robust 2-98 percentile range
+colorscale: Viridis
+cutoff: 0.5                         # blocks below are hidden
+
+blocks:
+  path: data/blocks.csv             # x, y, z (block centre) + color_field
+  style: points                     # points | cubes
+  block_size: [25.0, 25.0, 10.0]    # needed for cubes
+surface:
+  path: data/topography.csv         # regular grid of x, y, z
+  opacity: 0.4
+
+collar_labels: true
+vertical_exaggeration: 1.0
+output: output/synthetic_viewer.html

@@ -90,6 +90,9 @@ def test_line_in_plane_lies_in_plane_with_requested_plunge():
 def test_pitch():
     assert pitch((45, 0), (135, 60)) == pytest.approx(0.0, abs=1e-6)         # strike line
     assert pitch((135, 60), (135, 60)) == pytest.approx(90.0)                 # dip line
+    # the same strike line pointing the other way must not wrap to 180 (platform-dependent rounding)
+    assert pitch((225, 0), (135, 60)) == pytest.approx(0.0, abs=1e-6)
+    assert 0.0 <= pitch((45, 1e-12), (135, 60)) < 180.0
 
 
 def test_equal_area_projection():

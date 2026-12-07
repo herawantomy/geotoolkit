@@ -1,0 +1,15 @@
+name: Feature request
+description: A check, method or format you would like geotoolkit to support
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What problem would this solve in your workflow?
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Proposed method or reference
+      description: Literature, standard practice or a small synthetic example of the expected result.

@@ -84,8 +84,9 @@ def pitch(line: Line, plane: Plane) -> float:
     v = line_to_vector(*line)
     v = v - (v @ n) * n
     s, d = strike_vector(plane[0]), dip_vector(*plane)
-    angle = float(np.degrees(np.arctan2(v @ d, v @ s)))
-    return angle % 180.0
+    angle = float(np.degrees(np.arctan2(v @ d, v @ s))) % 180.0
+    # a tiny negative angle (floating-point noise, platform dependent) wraps to ~180; 180 and 0 are the same line
+    return 0.0 if angle > 180.0 - 1e-9 else angle
 
 
 def line_in_plane(dip_direction: float, dip: float, plunge: float, side: str = "strike") -> Line:

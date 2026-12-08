@@ -1,4 +1,5 @@
-"""Shared helpers: issue records, configuration loading, exceptions and input guards."""
+"""Shared helpers: issue records, configuration loading, exceptions, input guards and unit / oxide conversions
+(:mod:`geotoolkit.common.conversions`)."""
 
 from .config import load_config, resolve
 from .errors import (

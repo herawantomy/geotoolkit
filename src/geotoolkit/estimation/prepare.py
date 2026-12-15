@@ -158,7 +158,8 @@ def _drop_overlaps(df: pd.DataFrame, table: str) -> tuple[pd.DataFrame, list[Iss
 
 def _clip_to_max_depth(df: pd.DataFrame, collar: pd.DataFrame, table: str) -> tuple[pd.DataFrame, list[Issue]]:
     """Clip intervals that run past the hole's max depth; drop those that start below it."""
-    md = df.hole_id.map(collar.set_index("hole_id")["max_depth"])
+    # astype(float): on an empty frame pandas 3 keeps the str dtype of hole_id
+    md = df.hole_id.map(collar.set_index("hole_id")["max_depth"]).astype(float)
     below = df["from"] >= md - 1e-6
     over = (df["to"] > md + 1e-6) & ~below
     issues = [_issue("interval_dropped", table, "interval dropped: starts below max depth", r["hole_id"],

@@ -33,3 +33,7 @@ Planned for 1.1.0 - see [docs/stability.md](docs/stability.md).
 - `common.conversions`: unit and element-to-compound factors, factor-table check.
 - DSGA config key `structures_file`: adds the planes and lines of another YAML file (for example the mapped
   fault sets written by GeoSensing) to the structures compared with the ore-shoot geometry.
+
+### Fixed
+- pandas 3: `qaqc.duplicates.precision_summary` with no duplicate pairs and `estimation.prepare_inputs` when no
+  interval matches a collar failed on string-typed empty columns; the columns are now cast to numbers.

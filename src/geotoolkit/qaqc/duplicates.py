@@ -143,6 +143,8 @@ def precision_summary(assessed: pd.DataFrame, min_pass_rates: Mapping[str, float
     out = grp.agg(n_pairs=("status", "size"), n_assessed=("assessed", "sum"),
                   n_pass=("status", lambda s: int((s == "pass").sum())),
                   limit_pct=("limit_pct", "first")).reset_index()
+    # explicit dtypes: with no pairs pandas 3 gives the lambda column the str dtype of "status"
+    out = out.astype({"n_pairs": int, "n_assessed": int, "n_pass": int, "limit_pct": float})
     out["pass_rate_pct"] = np.where(out["n_assessed"] > 0, out["n_pass"] / out["n_assessed"].clip(lower=1) * 100,
                                     np.nan)
     out["min_pass_rate_pct"] = out["qc_type"].map(min_pass_rates).astype(float)

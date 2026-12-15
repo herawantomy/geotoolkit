@@ -251,3 +251,26 @@ def test_cli_registration(tmp_path):
     args = parser.parse_args(["dsga", str(EXAMPLE_CONFIG), "--out", str(tmp_path), "--no-figures"])
     assert args.func(args) == 0
     assert (tmp_path / "summary.csv").exists()
+
+
+def test_structures_file_adds_mapped_fault_sets(tmp_path):
+    import shutil
+
+    import yaml
+
+    from geotoolkit.common import ConfigError
+    from geotoolkit.dsga.workflow import merge_structures
+
+    cfg = yaml.safe_load(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
+    shutil.copy(EXAMPLE_CONFIG.parent / cfg["composites"], tmp_path / "composites.csv")
+    (tmp_path / "faults.yaml").write_text(
+        "structures:\n  planes:\n    major_transverse_045: [135, 90]\n    late_fault: [0, 10]\n", encoding="utf-8")
+    cfg.update(composites="composites.csv", structures_file="faults.yaml", bootstrap=20)
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    res = run_from_config(tmp_path / "config.yaml")
+    names = set(res.comparison["structure"]) if "structure" in res.comparison else set(res.comparison.iloc[:, 0])
+    assert "major_transverse_045" in names
+    merged = merge_structures({"planes": {"late_fault": [0, 10]}}, {"planes": {"late_fault": [250, 70]}})
+    assert merged["planes"]["late_fault"] == [250, 70] and merged["lines"] == {}
+    with pytest.raises(ConfigError):
+        merge_structures({"structures": {}})

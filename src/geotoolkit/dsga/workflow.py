@@ -16,7 +16,15 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
-from geotoolkit.common import DataError, load_config, require_columns, require_numeric, require_rows, resolve
+from geotoolkit.common import (
+    ConfigError,
+    DataError,
+    load_config,
+    require_columns,
+    require_numeric,
+    require_rows,
+    resolve,
+)
 
 from . import analysis, plots
 from .orientation import Line, Plane
@@ -171,6 +179,26 @@ def load_composites(path: str | Path, mapping: Mapping[str, str] | None = None) 
     return df
 
 
+def merge_structures(extra: Mapping[str, Any], own: Mapping[str, Any] | None = None) -> dict[str, dict]:
+    """Planes and lines of an extra structures file, overridden by the config's own ``structures`` block.
+
+    Args:
+        extra: loaded YAML of the structures file: a ``structures:`` block, or ``planes`` / ``lines`` at the top.
+        own: the config's own ``structures`` block (wins on equal names).
+
+    Returns:
+        ``{"planes": {...}, "lines": {...}}``.
+
+    Raises:
+        ConfigError: the structures file has neither planes nor lines.
+    """
+    block = extra.get("structures", extra) or {}
+    if not isinstance(block, Mapping) or not (block.get("planes") or block.get("lines")):
+        raise ConfigError("structures_file has no 'planes' or 'lines' (expected a 'structures:' block)")
+    own = own or {}
+    return {key: {**(block.get(key) or {}), **(own.get(key) or {})} for key in ("planes", "lines")}
+
+
 def run_from_config(config_path: str | Path) -> DSGAResult:
     """Load the composites named in a YAML config and run :func:`run_dsga`.
 
@@ -188,6 +216,11 @@ def run_from_config(config_path: str | Path) -> DSGAResult:
         structures:
           planes: {bedding: [135, 60]}            # [dip_direction, dip]
           lines: {fold_axis: [65, 30]}            # [trend, plunge]
+        structures_file: dsga_structures.yaml     # optional: more planes / lines from another file
+
+    ``structures_file`` names a YAML file with its own ``structures:`` block (for example the mapped fault sets
+    that GeoSensing writes to ``05_synthesis/dsga_structures.yaml``). Its planes and lines are added; a name
+    also given under ``structures`` in the config keeps the config's value.
 
     Args:
         config_path: path of the YAML configuration.
@@ -196,5 +229,8 @@ def run_from_config(config_path: str | Path) -> DSGAResult:
         The DSGA result (see :func:`run_dsga`).
     """
     cfg = load_config(config_path, required=("composites",))
+    if cfg.get("structures_file"):
+        cfg["structures"] = merge_structures(load_config(resolve(cfg, cfg["structures_file"])),
+                                             cfg.get("structures"))
     composites = load_composites(resolve(cfg, cfg["composites"]), cfg.get("columns"))
     return run_dsga(composites, DSGASettings.from_config(cfg))

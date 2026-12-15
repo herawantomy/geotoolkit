@@ -99,6 +99,24 @@ res.comparison
 res.write("dsga_report")
 ```
 
+### Mapped faults from satellite interpretation
+
+[GeoSensing](https://github.com/herawantomy/geosensing) (structural interpretation of satellite imagery) writes
+the mapped fault sets of an area as planes in this format (`05_synthesis/dsga_structures.yaml`). Name that file
+in the config and its planes are added to your own measurements; a name you also give under `structures` keeps
+your value:
+
+```yaml
+structures_file: ../geosensing/output/05_synthesis/dsga_structures.yaml
+structures:
+  planes: {S0: [135, 60]}
+```
+
+DSGA then tells you which mapped fault set, if any, the ore shoots follow - a direct test of a remote-sensing
+structural model against the drilling. A map trace gives the strike only: set the fault dips in GeoSensing
+(`settings: synthesis: fault_dips`) before reading the plane angles; the shoot-axis angle to a vertical set is
+still meaningful.
+
 Run one domain (one lode or one deposit) at a time; mixing shoots of different orientation gives an average
 that fits none of them.
 

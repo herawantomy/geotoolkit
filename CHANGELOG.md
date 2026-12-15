@@ -28,3 +28,8 @@ First public release.
 ## [Unreleased]
 
 Planned for 1.1.0 - see [docs/stability.md](docs/stability.md).
+
+### Added
+- `common.conversions`: unit and element-to-compound factors, factor-table check.
+- DSGA config key `structures_file`: adds the planes and lines of another YAML file (for example the mapped
+  fault sets written by GeoSensing) to the structures compared with the ore-shoot geometry.

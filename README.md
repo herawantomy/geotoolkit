@@ -53,6 +53,13 @@ pytest                                                             # full test s
 Each module's page in [`docs/`](docs) has its own quick start and explains how to use it on your own data:
 every path, column name and threshold comes from a YAML file, nothing is hard-coded.
 
+## Related packages
+
+- [GeoSensing](https://github.com/herawantomy/geosensing) - structural and spectral interpretation of satellite
+  imagery. Its mapped fault sets feed `dsga` directly (`structures_file:`), so the ore-shoot orientation from
+  drilling can be tested against the remote-sensing structural model.
+- [minegeo](https://github.com/herawantomy/minegeo) - mine geology and grade control.
+
 ## Design principles
 
 * **Configuration, not code edits** - your column names and limits go in YAML.

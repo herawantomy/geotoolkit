@@ -3,6 +3,21 @@
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org); see
 [docs/stability.md](docs/stability.md) for the stability and deprecation policy.
 
+## [Unreleased]
+
+Planned for 1.2.0 - see [docs/stability.md](docs/stability.md).
+
+## [1.1.0] - 2026-12-28
+
+### Added
+- `common.conversions`: unit and element-to-compound factors, factor-table check.
+- DSGA config key `structures_file`: adds the planes and lines of another YAML file (for example the mapped
+  fault sets written by GeoSensing) to the structures compared with the ore-shoot geometry.
+
+### Fixed
+- pandas 3: `qaqc.duplicates.precision_summary` with no duplicate pairs and `estimation.prepare_inputs` when no
+  interval matches a collar failed on string-typed empty columns; the columns are now cast to numbers.
+
 ## [1.0.0] - 2026-12-07
 
 First public release.
@@ -24,16 +39,3 @@ First public release.
 ### Fixed (before release)
 - `dsga.pitch` could return 180 deg instead of 0 deg for a strike-parallel line on some platforms.
 - `crm_no_standard` (CRM without a certificate) is an error, not a warning.
-
-## [Unreleased]
-
-Planned for 1.1.0 - see [docs/stability.md](docs/stability.md).
-
-### Added
-- `common.conversions`: unit and element-to-compound factors, factor-table check.
-- DSGA config key `structures_file`: adds the planes and lines of another YAML file (for example the mapped
-  fault sets written by GeoSensing) to the structures compared with the ore-shoot geometry.
-
-### Fixed
-- pandas 3: `qaqc.duplicates.precision_summary` with no duplicate pairs and `estimation.prepare_inputs` when no
-  interval matches a collar failed on string-typed empty columns; the columns are now cast to numbers.

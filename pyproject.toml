@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geotoolkit"
-version = "1.0.0"
+version = "1.1.0"
 description = "Reproducible Python workflows for mineral exploration and resource geology: drillhole validation, assay QAQC, geochemistry, structural-grade analysis, estimation checks, mining-software interchange and 3D viewing."
 readme = "README.md"
 requires-python = ">=3.10"

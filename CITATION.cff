@@ -5,8 +5,8 @@ authors:
   - family-names: Herawan
     given-names: Tomy
     website: "https://github.com/herawantomy"
-version: 1.0.0
-date-released: 2026-12-07
+version: 1.1.0
+date-released: 2026-12-28
 license: MIT
 repository-code: "https://github.com/herawantomy/geotoolkit"
 keywords: [geology, mining, drillhole, QAQC, geochemistry, resource estimation]

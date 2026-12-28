@@ -63,7 +63,7 @@ To see deprecations in your own code, run your tests with `python -W error::Depr
 The latest minor release of the current major version receives bug and security fixes. Python versions follow
 CI: 3.10 - 3.13 for 1.x.
 
-## 1.1.0 plan
+## 1.2.0 plan
 
 ### Promotions from beta to stable
 
